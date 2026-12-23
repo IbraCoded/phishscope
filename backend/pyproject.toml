@@ -1,0 +1,68 @@
+[project]
+name = "phishscope"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "IbraCoded", email = "ibrahim.adeshina.10@gmail.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "alembic>=1.20.1",
+    "asyncpg>=0.32.0",
+    "beautifulsoup4>=4.15.0",
+    "dnspython>=2.9.2",
+    "fastapi>=0.168.4",
+    "httpx>=0.29.0",
+    "lxml>=6.2.1",
+    "pydantic-settings>=2.16.4",
+    "pyyaml>=6.0.5",
+    "sqlalchemy[asyncio]>=2.1.10",
+    "structlog>=26.1.0",
+    "tldextract>=5.4.0",
+    "uvicorn[standard]>=0.58.0",
+]
+
+
+[build-system]
+requires = ["uv_build>=0.11.27,<0.12.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "mypy>=2.5.0",
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+    "ruff>=0.17.8",
+    "types-pyyaml>=6.0.12.20261220",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+extend-exclude = ["migrations/versions"] # written by a tool
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "ASYNC", "S"]
+ignore = [
+    "S311", # ordinary randomness is fine for picking samples
+    "E501", # the formatter handles line length; long sentences in messages are fine
+    "SIM905", # word lists are easier to read as one string
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+module = ["tldextract.*"]
+ignore_missing_imports = true

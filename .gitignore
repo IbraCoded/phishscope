@@ -1,0 +1,58 @@
+# Scratch / local notes
+tmp/
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+
+# Secrets and local config
+.env
+.env.*
+!.env.example
+*.tfvars
+!*.tfvars.example
+*.pem
+*.key
+
+# Data and models: large, and regenerated. Models live in S3.
+backend/data/tranco*.csv
+backend/data/samples.parquet
+backend/data/PhiUSIIL*
+backend/models/
+backend/reports/load*
+
+# Terraform (commit .terraform.lock.hcl so provider versions are pinned)
+.terraform/
+*.tfstate
+*.tfstate.*
+crash.log
+crash.*.log
+*.tfplan
+
+# Extension
+extension/node_modules/
+extension/dist/
+extension/coverage/
+extension/*.zip
+npm-debug.log*
+
+# Editors and OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+*:Zone.Identifier
+
+tmp/
