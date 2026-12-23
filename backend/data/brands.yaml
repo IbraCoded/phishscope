@@ -1,0 +1,273 @@
+# Brands PhishScope protects, chosen from what people in the UK and Nigeria are
+# actually phished with.
+#
+# labels:           what scammers imitate in an address
+# domains:          addresses the brand really owns (never flagged). Before you add
+#                   one, open it from the brand's own app, card or paper letter.
+# trusted_suffixes: everything under these is genuine, such as any *.gov.uk site
+# keywords:         lowercase words that name the brand on a page
+# common_labels:    labels that are also ordinary words or places, so they only count
+#                   next to a word like "login"
+
+# Real words and real companies that happen to be one slip from a brand.
+not_typos:
+  [
+    cloud,
+    finance,
+    goggle,
+    goggles,
+    revolt,
+    barclay,
+    tbank,
+    mtbank,
+    sterlingbank,
+  ]
+
+brands:
+  # --- Nigeria ---------------------------------------------------------------
+  - name: FRSC
+    labels: [frsc]
+    domains: [frsc.gov.ng]
+    trusted_suffixes: [gov.ng]
+    keywords: [frsc, federal road safety corps, federal road safety commission]
+  - name: GIG Logistics
+    labels: [giglogistics, gigl]
+    domains: [giglogistics.com]
+    keywords: [gig logistics, gigl]
+  - name: GTBank
+    labels: [gtbank]
+    domains: [gtbank.com, gtbank.com.ng, gtcoplc.com]
+    keywords: [gtbank, guaranty trust bank]
+  - name: Access Bank
+    labels: [accessbank, accessbankplc]
+    domains: [accessbankplc.com]
+    keywords: [access bank]
+  - name: Zenith Bank
+    labels: [zenithbank]
+    domains: [zenithbank.com]
+    keywords: [zenith bank]
+  - name: UBA
+    labels: [ubagroup]
+    domains: [ubagroup.com]
+    keywords: [united bank for africa]
+  - name: First Bank
+    labels: [firstbanknigeria]
+    domains: [firstbanknigeria.com, firstbankgroup.com]
+    keywords: [firstbank]
+  - name: OPay
+    labels: [opay]
+    domains: [opayweb.com, opay-inc.com]
+    keywords: [opay]
+    common_labels: [opay]
+  - name: PalmPay
+    labels: [palmpay]
+    domains: [palmpay.com, palmpay-inc.com]
+    keywords: [palmpay]
+  - name: Moniepoint
+    labels: [moniepoint]
+    domains: [moniepoint.com]
+    keywords: [moniepoint]
+  - name: Kuda
+    labels: [kuda]
+    domains: [kuda.com]
+    keywords: [kuda bank]
+    common_labels: [kuda]
+  - name: MTN
+    labels: [mtn]
+    domains: [mtn.com, mtn.ng, mtnonline.com]
+    keywords: [mtn nigeria]
+    common_labels: [mtn]
+
+  # --- UK --------------------------------------------------------------------
+  - name: HMRC
+    labels: [hmrc]
+    domains: [hmrc.gov.uk]
+    trusted_suffixes: [gov.uk]
+    keywords: [hmrc, hm revenue]
+  - name: DVLA
+    labels: [dvla]
+    domains: [dvla.gov.uk]
+    trusted_suffixes: [gov.uk]
+    keywords: [dvla]
+  - name: Royal Mail
+    labels: [royalmail]
+    domains: [royalmail.com, royalmail.co.uk, royalmailgroup.com]
+    keywords: [royal mail]
+  - name: Evri
+    labels: [evri, myhermes]
+    domains: [evri.com, myhermes.co.uk]
+    keywords: [evri]
+  - name: DPD
+    labels: [dpd, dpdlocal]
+    domains: [dpd.co.uk, dpdlocal.co.uk, dpd.com, dpdgroup.com]
+    keywords: [dpd]
+    common_labels: [dpd]
+  - name: DHL
+    labels: [dhl]
+    domains: [dhl.com, dhl.co.uk, dhl.de, dhlparcel.co.uk]
+    keywords: [dhl]
+  - name: HSBC
+    labels: [hsbc]
+    domains: [hsbc.co.uk, hsbc.com]
+    keywords: [hsbc]
+  - name: Barclays
+    labels: [barclays, barclaycard]
+    domains: [barclays.co.uk, barclays.com, barclaycard.co.uk]
+    keywords: [barclays, barclaycard]
+  - name: Lloyds Bank
+    labels: [lloydsbank]
+    domains: [lloydsbank.com, lloydsbank.co.uk, lloydsbankinggroup.com]
+    keywords: [lloyds bank]
+  - name: Halifax
+    labels: [halifax]
+    domains: [halifax.co.uk, halifax-online.co.uk]
+    keywords: [halifax bank]
+    common_labels: [halifax]
+  - name: NatWest
+    labels: [natwest]
+    domains: [natwest.com, natwestgroup.com]
+    keywords: [natwest]
+  - name: Santander
+    labels: [santander]
+    domains: [santander.co.uk, santander.com]
+    keywords: [santander]
+    common_labels: [santander]
+  - name: Nationwide
+    labels: [nationwide]
+    domains: [nationwide.co.uk]
+    keywords: [nationwide building society]
+    common_labels: [nationwide]
+  - name: Monzo
+    labels: [monzo]
+    domains: [monzo.com, monzo.me]
+    keywords: [monzo]
+  - name: Revolut
+    labels: [revolut]
+    domains: [revolut.com, revolut.me]
+    keywords: [revolut]
+  - name: Starling Bank
+    labels: [starlingbank]
+    domains: [starlingbank.com]
+    keywords: [starling bank]
+  - name: TV Licensing
+    labels: [tvlicensing]
+    domains: [tvlicensing.co.uk]
+    keywords: [tv licensing]
+
+  # --- worldwide -------------------------------------------------------------
+  - name: PayPal
+    labels: [paypal]
+    domains: [paypal.com, paypal.co.uk, paypal.me]
+    keywords: [paypal]
+  - name: Microsoft
+    labels: [microsoft, office365, outlook, onedrive, sharepoint]
+    domains:
+      [
+        microsoft.com,
+        microsoftonline.com,
+        office.com,
+        office365.com,
+        live.com,
+        outlook.com,
+        onedrive.com,
+        sharepoint.com,
+      ]
+    keywords: [microsoft, office 365, onedrive, sharepoint]
+    common_labels: [outlook]
+  - name: Apple
+    labels: [apple, icloud, appleid]
+    domains: [apple.com, icloud.com, me.com]
+    keywords: [apple id, icloud]
+    common_labels: [apple]
+  - name: Google
+    labels: [google, gmail]
+    domains:
+      [
+        google.com,
+        google.co.uk,
+        google.com.ng,
+        google.de,
+        google.fr,
+        google.es,
+        google.it,
+        google.ca,
+        google.ie,
+        google.com.au,
+        google.co.in,
+        google.co.za,
+        google.com.gh,
+        google.co.ke,
+        gmail.com,
+        youtube.com,
+      ]
+    keywords: [google, gmail]
+  - name: Amazon
+    labels: [amazon]
+    domains:
+      [
+        amazon.com,
+        amazon.co.uk,
+        amazon.de,
+        amazon.fr,
+        amazon.it,
+        amazon.es,
+        amazon.nl,
+        amazon.ie,
+        amazon.pl,
+        amazon.se,
+        amazon.ca,
+        amazon.com.au,
+        amazon.in,
+        amazon.co.jp,
+        amazon.ae,
+        amazon.sa,
+        amazon.sg,
+        amazon.co.za,
+        amazon.com.br,
+        amazon.com.mx,
+      ]
+    keywords: [amazon]
+  - name: eBay
+    labels: [ebay]
+    domains:
+      [
+        ebay.com,
+        ebay.co.uk,
+        ebay.de,
+        ebay.fr,
+        ebay.it,
+        ebay.es,
+        ebay.ie,
+        ebay.nl,
+        ebay.ca,
+        ebay.com.au,
+      ]
+    keywords: [ebay]
+  - name: Netflix
+    labels: [netflix]
+    domains: [netflix.com]
+    keywords: [netflix]
+  - name: Facebook
+    labels: [facebook]
+    domains: [facebook.com, fb.com, meta.com]
+    keywords: [facebook]
+  - name: Instagram
+    labels: [instagram]
+    domains: [instagram.com]
+    keywords: [instagram]
+  - name: WhatsApp
+    labels: [whatsapp]
+    domains: [whatsapp.com, wa.me]
+    keywords: [whatsapp]
+  - name: LinkedIn
+    labels: [linkedin]
+    domains: [linkedin.com]
+    keywords: [linkedin]
+  - name: Coinbase
+    labels: [coinbase]
+    domains: [coinbase.com]
+    keywords: [coinbase]
+  - name: Binance
+    labels: [binance]
+    domains: [binance.com]
+    keywords: [binance]
