@@ -19,6 +19,7 @@ htmlcov/
 # Secrets and local config
 .env
 .env.*
+*/.env
 !.env.example
 *.tfvars
 !*.tfvars.example
@@ -31,6 +32,7 @@ backend/data/samples.parquet
 backend/data/PhiUSIIL*
 backend/models/
 backend/reports/load*
+backend/data/rdap.json
 
 # Terraform (commit .terraform.lock.hcl so provider versions are pinned)
 .terraform/

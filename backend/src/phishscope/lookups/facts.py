@@ -1,0 +1,48 @@
+"""What other organisations know about a domain. None always means "we don't know"."""
+
+from dataclasses import asdict, dataclass, fields
+from datetime import datetime
+from typing import Any
+
+_DATES = {"registered_at", "cert_issued_at"}
+
+
+@dataclass(slots=True)
+class Facts:
+    registered_at: datetime | None = None
+    registered: bool | None = None  # False: the registry says nobody owns this name
+    resolves: bool | None = None
+    has_mail: bool | None = None
+    nameservers: tuple[str, ...] = ()
+    cert_valid: bool | None = None
+    cert_issued_at: datetime | None = None
+    cert_issuer: str | None = None
+    blocklisted: bool | None = None
+    rank: int | None = None  # Tranco popularity, 1 = most popular
+    failed: tuple[str, ...] = ()  # lookups that broke or ran out of time
+
+    def age_days(self, now: datetime) -> float | None:
+        return _days(self.registered_at, now)
+
+    def cert_age_days(self, now: datetime) -> float | None:
+        return _days(self.cert_issued_at, now)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            k: v.isoformat() if isinstance(v, datetime) else list(v) if isinstance(v, tuple) else v
+            for k, v in asdict(self).items()
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> "Facts":
+        known = {f.name for f in fields(cls)}
+        values = {k: v for k, v in data.items() if k in known}
+        for name in _DATES & values.keys():
+            values[name] = datetime.fromisoformat(values[name]) if values[name] else None
+        for name in {"nameservers", "failed"} & values.keys():
+            values[name] = tuple(values[name])
+        return cls(**values)
+
+
+def _days(since: datetime | None, now: datetime) -> float | None:
+    return None if since is None else max(0.0, (now - since).total_seconds() / 86400)
