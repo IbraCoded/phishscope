@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PhishScope: is this link a scam?</title>
+  <meta name="description" content="Paste a suspicious link or message and see the warning signs.">
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <main>
+    <h1>Is this link a scam?</h1>
+    <p>Paste a link, or the whole message it came in.</p>
+
+    <form id="form">
+      <label for="text">Link or message</label>
+      <textarea id="text" rows="4" maxlength="5000" required
+        placeholder="FRSC: You have a new traffic offence record. Pay at…"></textarea>
+      <p class="hint">Don't paste password-reset or sign-in links. Checking one can use it up.</p>
+      <button id="go">Check it</button>
+    </form>
+
+    <section id="result" aria-live="polite" hidden>
+      <h2 id="headline"></h2>
+      <p id="host"></p>
+      <ul id="reasons"></ul>
+      <p id="advice"></p>
+      <p id="feedback">
+        Were we right?
+        <button type="button" data-right="true">Yes</button>
+        <button type="button" data-right="false">No</button>
+      </p>
+    </section>
+  </main>
+  <footer><a href="/privacy">What we keep, and what we don't</a></footer>
+</body>
+</html>
