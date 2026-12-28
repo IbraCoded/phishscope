@@ -26,10 +26,7 @@ class Settings(BaseSettings):
     telegram_bot_token: SecretStr | None = None
     visitor_salt: SecretStr = SecretStr("change-me")
 
-    phish_feed_url: str = (
-        "https://raw.githubusercontent.com/Phishing-Database/Phishing.Database"
-        "/master/phishing-links-NEW-last-hour.txt"
-    )
+    phish_feed_url: str = "https://phishunt.io/api/v1/domains?tier=verified"
     collect_every_minutes: int = 60
     phish_per_run: int = 30
     benign_per_run: int = 6  # each adds up to two more pages

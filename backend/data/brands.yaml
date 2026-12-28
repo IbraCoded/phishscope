@@ -263,6 +263,11 @@ brands:
     labels: [linkedin]
     domains: [linkedin.com]
     keywords: [linkedin]
+  - name: Ledger
+    labels: [ledger]
+    domains: [ledger.com]
+    keywords: [ledger live, ledger wallet]
+    common_labels: [ledger]
   - name: Coinbase
     labels: [coinbase]
     domains: [coinbase.com]

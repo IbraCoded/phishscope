@@ -22,6 +22,7 @@ from phishscope.detection.lookalike import Kind, edits, fakes_government, find_l
         ("gtbank-verify.com", "GTBank", Kind.ADDED_WORDS),
         ("frscgov.top", "FRSC", Kind.ADDED_WORDS),  # a real one, September 2026
         ("paypal.support", "PayPal", Kind.WRONG_END),
+        ("ledger-live-support.com", "Ledger", Kind.ADDED_WORDS),
     ],
 )
 def test_imitations_are_caught(brands: BrandIndex, host: str, brand: str, kind: Kind) -> None:
@@ -51,6 +52,8 @@ def test_imitations_are_caught(brands: BrandIndex, host: str, brand: str, kind: 
         "mtn-bikes.com",
         "paypal-developers-meetup.org",
         "howgov.com",
+        "ledger.ibracoded.dev",  # an accounting ledger
+        "general-ledger-books.com",
     ],
 )
 def test_honest_sites_are_left_alone(brands: BrandIndex, host: str) -> None:

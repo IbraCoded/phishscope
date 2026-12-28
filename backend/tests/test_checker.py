@@ -43,6 +43,13 @@ async def test_a_google_form_pretending_to_be_google(checker: Checker, internet:
     assert (await checker.check(url, source="web")).level >= Level.CAREFUL
 
 
+async def test_a_fake_crypto_wallet(checker: Checker, internet: FakeInternet) -> None:
+    # Found by the collector on its first real run. Only Google's list caught it then.
+    url = "https://e7-ledger-livelogin-battery-support.vercel.app/"
+    internet.page(url, "<title>Ledger Live</title><p>Connect your device</p>")
+    assert (await checker.check(url, source="web")).level is Level.CAREFUL
+
+
 async def test_a_scam_cannot_hide_by_sending_us_to_google(checker: Checker, internet: FakeInternet) -> None:
     internet.page("https://paypal-verify.com/", "<title>Google</title>", ends_at="https://www.google.com/")
     internet.facts["paypal-verify.com"] = facts(age_days=2)
