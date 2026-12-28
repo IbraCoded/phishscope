@@ -1,0 +1,63 @@
+# PhishScope on a VPS that already runs another project. Run from deploy/, next to .env.
+name: phishscope
+
+x-app: &app
+  image: ghcr.io/ibracoded/phishscope:${IMAGE_TAG:?set by deploy.sh}
+  env_file: .env
+  restart: unless-stopped
+  mem_limit: 384m # a runaway here must not take the other project down
+  cpus: 0.5
+  # These containers handle pages written by criminals, so give them as little as possible.
+  read_only: true # nothing can be saved inside the container...
+  tmpfs: [/tmp] # ...except in this temporary space, which is emptied on restart
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  logging: &logs
+    driver: json-file
+    options: { max-size: "20m", max-file: "5" }
+  depends_on:
+    migrate: { condition: service_completed_successfully }
+
+services:
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    mem_limit: 512m
+    logging: *logs
+    environment:
+      POSTGRES_USER: phishscope
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in .env}
+      POSTGRES_DB: phishscope
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U phishscope"]
+      interval: 5s
+      retries: 10
+
+  migrate:
+    <<: *app
+    command: ["alembic", "upgrade", "head"]
+    restart: "no"
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  # Not "api"! Caddy shares a network with this service and finds services by name. The
+  # ledger's is called "api", so a second "api" would receive some of the ledger's visitors.
+  phishscope-web:
+    <<: *app
+    networks: [default, edge]
+
+  bot:
+    <<: *app
+    command: ["python", "-m", "phishscope.bot"]
+
+  collector:
+    <<: *app
+    command: ["python", "-m", "phishscope.collector"]
+
+networks:
+  edge:
+    external: true # made by hand once, shared with the ledger's Caddy
+
+volumes:
+  pgdata:

@@ -1,0 +1,4 @@
+phishscope.ibracoded.dev {
+	encode zstd gzip
+	reverse_proxy phishscope-web:8000
+}
