@@ -7,7 +7,7 @@ from phishscope.checker import Checker
 from phishscope.config import Settings
 from phishscope.detection.brands import BrandIndex
 from phishscope.detection.hosts import Target
-from phishscope.lookups.facts import Facts
+from phishscope.lookups.facts import Facts, GoogleAnswer
 from phishscope.net.fetch import Fetched
 from phishscope.store import MemoryStore
 
@@ -27,7 +27,9 @@ class FakeInternet:
     def __init__(self) -> None:
         self.pages: dict[str, Fetched] = {}
         self.facts: dict[str, Facts] = {}
+        self.google: dict[str, GoogleAnswer] = {}  # by exact link
         self.lookups: list[str] = []
+        self.asked_google: list[str] = []
 
     def page(self, url: str, html: str, *, ends_at: str | None = None) -> None:
         self.pages[url] = Fetched("ok", ends_at or url, html, 200)
@@ -35,9 +37,23 @@ class FakeInternet:
     async def fetch(self, url: str, budget_s: float) -> Fetched:
         return self.pages.get(url, Fetched("unreachable", url))
 
-    async def find(self, target: Target) -> Facts:
+    async def find_site(self, target: Target) -> Facts:
         self.lookups.append(target.hostname)
         return self.facts.get(target.hostname, facts())
+
+    async def ask_google(self, target: Target) -> GoogleAnswer:
+        self.asked_google.append(target.url)
+        return self.google.get(target.url, GoogleAnswer(listed=False, keep=timedelta(hours=24)))
+
+
+class FakeClock:
+    """Stands still until a test moves it."""
+
+    def __init__(self) -> None:
+        self.now = NOW
+
+    def __call__(self) -> datetime:
+        return self.now
 
 
 @pytest.fixture(scope="session")
@@ -56,12 +72,17 @@ def store() -> MemoryStore:
 
 
 @pytest.fixture
-def checker(brands: BrandIndex, internet: FakeInternet, store: MemoryStore) -> Checker:
+def clock() -> FakeClock:
+    return FakeClock()
+
+
+@pytest.fixture
+def checker(brands: BrandIndex, internet: FakeInternet, store: MemoryStore, clock: FakeClock) -> Checker:
     return Checker(
         brands=brands,
         facts=internet,
         store=store,
         settings=Settings(),
         fetch=internet.fetch,
-        clock=lambda: NOW,
+        clock=clock,
     )

@@ -1,16 +1,17 @@
 import asyncio
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx
 import pytest
+from pydantic import SecretStr
 
 from phishscope.config import Settings
 from phishscope.detection.hosts import parse_target
 from phishscope.lookups import gather
-from phishscope.lookups.facts import Facts
-from phishscope.lookups.gather import LiveFactFinder
+from phishscope.lookups.facts import Facts, GoogleAnswer
+from phishscope.lookups.gather import LiveFactFinder, find_everything
 from phishscope.lookups.sources import RdapServers, lookup_registration, lookup_safe_browsing
 
 SERVERS = RdapServers({"com": "https://registry.example/com/v1/"})
@@ -44,15 +45,62 @@ async def test_safe_browsing_sends_the_full_link() -> None:
     def answer(request: httpx.Request) -> httpx.Response:
         assert request.url.params["urls"] == "https://bad.example/login?x=1"
         return httpx.Response(
-            200, json={"threats": [{"url": "bad.example/", "threatTypes": ["SOCIAL_ENGINEERING"]}]}
+            200,
+            json={
+                "threats": [{"url": "bad.example/", "threatTypes": ["SOCIAL_ENGINEERING"]}],
+                "cacheDuration": "300s",
+            },
         )
 
     async with client(answer) as http:
-        assert await lookup_safe_browsing(http, "key", "https://bad.example/login?x=1") == {
-            "blocklisted": True
-        }
+        found = await lookup_safe_browsing(http, "key", "https://bad.example/login?x=1")
+    assert found == GoogleAnswer(listed=True, keep=timedelta(minutes=5))
     async with client(lambda _: httpx.Response(200, json={})) as http:
-        assert await lookup_safe_browsing(http, "key", "https://ok.example/") == {"blocklisted": False}
+        assert await lookup_safe_browsing(http, "key", "https://ok.example/") == GoogleAnswer(listed=False)
+
+
+@pytest.mark.parametrize(
+    ("sent", "seconds"),
+    [
+        ("300s", 300),
+        ("3.5s", 3.5),
+        ("9" * 400 + "s", 86400),  # absurdly long, but must not raise
+        ("0s", 0),
+        ("-300s", 0),
+        ("300", 0),
+        ("5m", 0),
+        ("nans", 0),
+        ("", 0),
+        (300, 0),
+        (None, 0),
+    ],
+)
+async def test_how_long_google_says_to_keep_an_answer(sent: object, seconds: float) -> None:
+    async with client(lambda _: httpx.Response(200, json={"cacheDuration": sent})) as http:
+        found = await lookup_safe_browsing(http, "key", "https://ok.example/")
+    assert found == GoogleAnswer(listed=False, keep=timedelta(seconds=seconds))
+
+
+async def test_google_gets_the_same_time_limit_as_the_others() -> None:
+    async def slow(_: httpx.Request) -> httpx.Response:
+        await asyncio.sleep(5)
+        return httpx.Response(200, json={})
+
+    settings = Settings(_env_file=None, safe_browsing_api_key=SecretStr("key"), lookup_budget_s=0.05)
+    async with asyncio.timeout(1), httpx.AsyncClient(transport=httpx.MockTransport(slow)) as http:
+        found = await LiveFactFinder(http, settings).ask_google(parse_target("https://example.com/"))
+    assert found == GoogleAnswer(failed=True)
+
+
+async def test_google_failing_and_not_being_asked_are_both_unknown() -> None:
+    target = parse_target("https://example.com/")
+    async with client(lambda _: httpx.Response(503)) as http:
+        with_key = Settings(_env_file=None, safe_browsing_api_key=SecretStr("key"))
+        failed = await LiveFactFinder(http, with_key).ask_google(target)
+        no_key = Settings(_env_file=None, safe_browsing_api_key=None)
+        not_asked = await LiveFactFinder(http, no_key).ask_google(target)
+    assert failed.add_to(Facts(failed=("dns",))) == Facts(failed=("dns", "safe_browsing"))
+    assert not_asked.add_to(Facts(failed=("dns",))) == Facts(failed=("dns",))
 
 
 async def test_slow_and_broken_lookups_do_not_spoil_the_rest(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -75,7 +123,7 @@ async def test_slow_and_broken_lookups_do_not_spoil_the_rest(monkeypatch: pytest
         # Ignores .env and sets no key: Safe Browsing is skipped, so only the fakes above run.
         settings = Settings(_env_file=None, safe_browsing_api_key=None, lookup_budget_s=0.1)
         finder = LiveFactFinder(http, settings)
-        found = await finder.find(parse_target("https://example.com/"))
+        found = await find_everything(finder, parse_target("https://example.com/"))
     assert found.failed == ("dns", "registration")
     assert found.cert_valid is True
     assert found.resolves is None  # unknown, not False

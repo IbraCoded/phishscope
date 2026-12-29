@@ -1,18 +1,25 @@
+import asyncio
+from datetime import timedelta
+
 import pytest
 
 from phishscope.checker import Checker
-from phishscope.detection.hosts import InvalidLink
+from phishscope.config import Settings
+from phishscope.detection.brands import BrandIndex
+from phishscope.detection.hosts import InvalidLink, Target
+from phishscope.lookups.facts import Facts, GoogleAnswer
 from phishscope.net.fetch import Fetched
 from phishscope.scoring import Level
 from phishscope.store import MemoryStore
 
-from .conftest import FakeInternet, facts
+from .conftest import NOW, FakeClock, FakeInternet, facts
 
 FAKE_FRSC = (
     "<title>FRSC Official Portal</title><h1>Federal Road Safety Corps</h1>"
     "<p>You have an unpaid fine. Pay within 24 hours.</p>"
     '<input name="card_number"><input placeholder="ATM PIN"><input name="cvv">'
 )
+LISTED = GoogleAnswer(listed=True, keep=timedelta(hours=24))
 
 
 async def test_the_frsc_scam_is_caught(checker: Checker, internet: FakeInternet) -> None:
@@ -67,7 +74,8 @@ async def test_a_short_link_is_followed(checker: Checker, internet: FakeInternet
 
 async def test_google_blocklist_always_wins(checker: Checker, internet: FakeInternet) -> None:
     internet.page("https://famous.com/", "<title>Famous</title>")
-    internet.facts["famous.com"] = facts(blocklisted=True, rank=5)
+    internet.facts["famous.com"] = facts(rank=5)
+    internet.google["https://famous.com/"] = LISTED
     assert (await checker.check("https://famous.com/", source="web")).level is Level.DANGER
 
 
@@ -97,6 +105,104 @@ async def test_lookups_are_reused(checker: Checker, internet: FakeInternet) -> N
     await checker.check("https://example.com/a", source="web")
     await checker.check("https://example.com/b", source="web")
     assert internet.lookups == ["example.com"]
+
+
+async def test_google_is_asked_again_within_30_minutes_but_the_domain_is_not(
+    checker: Checker, internet: FakeInternet, clock: FakeClock
+) -> None:
+    url = "https://example.com/"
+    internet.page(url, "<title>Hello</title>")
+    internet.facts["example.com"] = facts(age_days=3000)
+    internet.google[url] = LISTED
+    assert (await checker.check(url, source="web")).level is Level.DANGER
+
+    internet.google[url] = GoogleAnswer(listed=False)  # cleaned up since
+    clock.now += timedelta(minutes=24)
+    await checker.check(url, source="web")
+    assert len(internet.asked_google) == 1
+    clock.now += timedelta(minutes=2)
+    assert (await checker.check(url, source="web")).level is Level.NONE
+    assert len(internet.asked_google) == 2
+    assert internet.lookups == ["example.com"]
+
+
+async def test_google_can_ask_us_to_forget_sooner(
+    checker: Checker, internet: FakeInternet, clock: FakeClock
+) -> None:
+    url = "https://example.com/"
+    internet.google[url] = GoogleAnswer(listed=True, keep=timedelta(minutes=5))
+    await checker.check(url, source="web")
+    clock.now += timedelta(minutes=5)
+    await checker.check(url, source="web")
+    assert len(internet.asked_google) == 2
+
+
+async def test_one_page_does_not_speak_for_the_rest_of_the_site(
+    checker: Checker, internet: FakeInternet
+) -> None:
+    home, listed = "https://old-church.org/", "https://old-church.org/wp/secure"
+    internet.page(home, "<title>Welcome</title>")
+    internet.google[listed] = LISTED
+    for _ in range(2):  # the second time round, both answers are saved
+        assert (await checker.check(home, source="web")).level is Level.NONE
+        assert (await checker.check(listed, source="web")).level is Level.DANGER
+    assert internet.asked_google == [home, listed]
+
+
+async def test_when_google_fails_we_ask_again_next_time(checker: Checker, internet: FakeInternet) -> None:
+    url = "https://example.com/"
+    internet.google[url] = GoogleAnswer(failed=True)
+    assert (await checker.check(url, source="web")).level is Level.NONE
+    internet.google[url] = LISTED
+    assert (await checker.check(url, source="web")).level is Level.DANGER
+    assert internet.lookups == ["example.com"]
+
+
+async def test_google_answers_saved_by_an_older_version_are_ignored(
+    checker: Checker, internet: FakeInternet, store: MemoryStore
+) -> None:
+    internet.page("https://example.com/", "<title>Hello</title>")
+    await store.cache_facts("example.com", facts(blocklisted=True), timedelta(hours=12), NOW)
+    assert (await checker.check("https://example.com/", source="web")).level is Level.NONE
+    assert internet.lookups == []
+
+
+@pytest.mark.parametrize("host", ["example.com", "sites.google.com"])
+async def test_lookups_are_saved_under_the_site_name_without_googles_answer(
+    checker: Checker, internet: FakeInternet, store: MemoryStore, host: str
+) -> None:
+    for page in ("a", "b"):
+        internet.google[f"https://{host}/{page}?token=SECRET"] = LISTED
+        await checker.check(f"https://{host}/{page}?token=SECRET", source="web")
+    assert list(store.facts) == internet.lookups == [host]
+    assert store.facts[host][0].blocklisted is None
+    assert "SECRET" not in repr(vars(checker._google_answers))
+
+
+async def test_a_slow_google_does_not_make_a_check_slower(
+    brands: BrandIndex, store: MemoryStore, clock: FakeClock
+) -> None:
+    together = asyncio.Barrier(3)  # opens only when all three are running at once
+
+    class Waits(FakeInternet):
+        async def fetch(self, url: str, budget_s: float) -> Fetched:
+            await together.wait()
+            return await super().fetch(url, budget_s)
+
+        async def find_site(self, target: Target) -> Facts:
+            await together.wait()
+            return await super().find_site(target)
+
+        async def ask_google(self, target: Target) -> GoogleAnswer:
+            await together.wait()
+            return await super().ask_google(target)
+
+    net = Waits()
+    checker = Checker(
+        brands=brands, facts=net, store=store, settings=Settings(), fetch=net.fetch, clock=clock
+    )
+    async with asyncio.timeout(1):
+        await checker.check("https://example.com/", source="web")
 
 
 async def test_strange_final_addresses_do_not_crash_us(checker: Checker, internet: FakeInternet) -> None:

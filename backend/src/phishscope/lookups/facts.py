@@ -1,7 +1,7 @@
 """What other organisations know about a domain. None always means "we don't know"."""
 
-from dataclasses import asdict, dataclass, fields
-from datetime import datetime
+from dataclasses import asdict, dataclass, fields, replace
+from datetime import datetime, timedelta
 from typing import Any
 
 _DATES = {"registered_at", "cert_issued_at"}
@@ -42,6 +42,20 @@ class Facts:
         for name in {"nameservers", "failed"} & values.keys():
             values[name] = tuple(values[name])
         return cls(**values)
+
+
+@dataclass(frozen=True, slots=True)
+class GoogleAnswer:
+    """What Google says about one exact link. Kept apart from Facts, which are about the whole site."""
+
+    listed: bool | None = None
+    keep: timedelta = timedelta(0)  # how long Google lets us reuse this. Zero: ask again next time
+    failed: bool = False
+
+    def add_to(self, site: Facts) -> Facts:
+        """Always replaces what `site` says, which may be old or about another page."""
+        failed = {*site.failed, "safe_browsing"} if self.failed else site.failed
+        return replace(site, blocklisted=self.listed, failed=tuple(sorted(failed)))
 
 
 def _days(since: datetime | None, now: datetime) -> float | None:

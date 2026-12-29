@@ -3,9 +3,10 @@
 import asyncio
 import csv
 import json
+import re
 import ssl
 from contextlib import suppress
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -13,6 +14,7 @@ import dns.asyncresolver
 import dns.resolver
 import httpx
 
+from phishscope.lookups.facts import GoogleAnswer
 from phishscope.net.guard import BlockedAddress, resolve_public
 
 # --- RDAP: when was this domain registered? ----------------------------------
@@ -103,12 +105,21 @@ async def lookup_certificate(hostname: str) -> dict[str, Any]:
 # --- Google Safe Browsing: does Google already know it's bad? ---------------------
 
 SAFE_BROWSING = "https://safebrowsing.googleapis.com/v5/urls:search"
+_DURATION = re.compile(r"([0-9]+(?:\.[0-9]+)?)s")  # "300s" or "3.5s"
 
 
-async def lookup_safe_browsing(http: httpx.AsyncClient, key: str, url: str) -> dict[str, Any]:
+async def lookup_safe_browsing(http: httpx.AsyncClient, key: str, url: str) -> GoogleAnswer:
     response = await http.get(SAFE_BROWSING, params={"key": key, "urls": url, "alt": "json"})
     response.raise_for_status()
-    return {"blocklisted": bool(response.json().get("threats"))}
+    answer = response.json()
+    return GoogleAnswer(listed=bool(answer.get("threats")), keep=_duration(answer.get("cacheDuration")))
+
+
+def _duration(value: object) -> timedelta:
+    """How long Google says to keep an answer. Zero if it's missing or makes no sense."""
+    found = _DURATION.fullmatch(value) if isinstance(value, str) else None
+    # Google never allows more than a day. The limit also stops a huge number from raising.
+    return timedelta(seconds=min(float(found[1]), 86400)) if found else timedelta(0)
 
 
 # --- Tranco: how popular is it? ----------------------------------------------------

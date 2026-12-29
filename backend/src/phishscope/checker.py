@@ -17,8 +17,9 @@ from phishscope.config import Settings
 from phishscope.detection.brands import BrandIndex
 from phishscope.detection.hosts import InvalidLink, Target, find_link, parse_target
 from phishscope.detection.page import Page, read_page
-from phishscope.lookups.facts import Facts
+from phishscope.lookups.facts import Facts, GoogleAnswer
 from phishscope.lookups.gather import FactFinder, LiveFactFinder
+from phishscope.lookups.recent import RecentAnswers
 from phishscope.net.fetch import Fetched, fetch_page
 from phishscope.scoring import RULES_VERSION, Level, Result, judge
 from phishscope.store import CheckRecord, PostgresStore, Store
@@ -55,6 +56,7 @@ class Checker:
         self._settings = settings
         self._fetch = fetch
         self._clock = clock
+        self._google_answers = RecentAnswers(clock)
 
     async def check(self, text: str, *, source: str, visitor: str | None = None) -> Verdict:
         first = parse_target(find_link(text))
@@ -93,13 +95,23 @@ class Checker:
         return verdict
 
     async def _facts_for(self, target: Target, now: datetime) -> Facts:
-        # Google's answer is about the exact link, so on shared hosts the path matters.
-        key = hashlib.sha256(target.url.encode()).hexdigest() if target.is_shared_host else target.hostname
-        if cached := await self._store.cached_facts(key, now):
+        site, google = await asyncio.gather(self._site_facts(target, now), self._ask_google(target))
+        return google.add_to(site)
+
+    async def _site_facts(self, target: Target, now: datetime) -> Facts:
+        if cached := await self._store.cached_facts(target.hostname, now):
             return cached
-        facts = await self._facts.find(target)
-        await self._store.cache_facts(key, facts, _keep_for(facts, now), now)
+        facts = await self._facts.find_site(target)
+        await self._store.cache_facts(target.hostname, facts, _keep_for(facts, now), now)
         return facts
+
+    async def _ask_google(self, target: Target) -> GoogleAnswer:
+        if recent := self._google_answers.get(target):
+            return recent
+        asked_at = self._clock()
+        answer = await self._facts.ask_google(target)
+        self._google_answers.save(target, answer, asked_at)
+        return answer
 
     def _visitor_hash(self, visitor: str | None) -> str | None:
         """Lets us count people without being able to say who they are."""
