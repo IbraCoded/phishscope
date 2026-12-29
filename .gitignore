@@ -57,6 +57,7 @@ npm-debug.log*
 Thumbs.db
 *:Zone.Identifier
 
-tmp/
+# Private planning and personal agent notes
 PRODUCT_PLAN.md
 CLAUDE.local.md
+.claude/settings.local.json

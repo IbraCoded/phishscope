@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "deny": [
+      "Read(//**/.env)",
+      "Read(//**/.env.local)",
+      "Read(//**/.env.prod)",
+      "Read(//**/.env.production)"
+    ],
+    "ask": [
+      "Bash(git push:*)",
+      "Bash(git * push *)",
+      "Bash(ssh:*)",
+      "Bash(scp:*)",
+      "Bash(sftp:*)",
+      "Bash(rsync:*)"
+    ]
+  },
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Write|Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -c 'import json,sys; print(json.load(sys.stdin)[\"tool_input\"].get(\"file_path\", \"\"))' | { read -r f; case \"$f\" in \"$CLAUDE_PROJECT_DIR\"/backend/*.py) uv run --project \"$CLAUDE_PROJECT_DIR/backend\" --frozen ruff format --quiet --force-exclude \"$f\" ;; esac; } 2>/dev/null || true",
+            "timeout": 30,
+            "statusMessage": "Formatting Python"
+          }
+        ]
+      }
+    ]
+  }
+}

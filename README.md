@@ -12,6 +12,10 @@ It's made for people in the UK and Nigeria, and knows the banks, delivery firms 
 
 > **Status:** early, and live. Verdicts currently come from hand-written rules, not machine learning. PhishScope can be wrong, and "no warning signs" is never a promise that a site is safe.
 
+<img src="docs/images/result.png" width="420" alt="PhishScope checking a text about an unpaid FRSC traffic fine. The result says: This looks like a scam. The page presents itself as FRSC, but the address isn't theirs. Don't open it, and don't enter anything.">
+
+*An example with a made-up page and address.*
+
 ## What works today
 
 - **Website:** paste a link or message, get a verdict, the reasons and what to do next.
@@ -111,6 +115,10 @@ deploy/            production setup, deployment and encrypted backups
 ```
 
 Every push and pull request is linted, type-checked and tested. If the checks pass on `main`, a new image is built and deployed automatically.
+
+## Security
+
+Found a security problem? Please report it privately. See [SECURITY.md](SECURITY.md).
 
 ## Known limits
 
