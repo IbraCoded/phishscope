@@ -20,7 +20,7 @@ from phishscope.detection.hosts import InvalidLink, Target, find_link, parse_tar
 from phishscope.detection.page import Page, read_page
 from phishscope.lookups.facts import Facts, GoogleAnswer
 from phishscope.lookups.gather import FactFinder, LiveFactFinder
-from phishscope.lookups.recent import RecentAnswers
+from phishscope.lookups.recent import RecentAnswers, link_key
 from phishscope.net.fetch import Fetched, fetch_page
 from phishscope.scoring import RULES_VERSION, Level, Result, judge
 from phishscope.store import CheckRecord, PostgresStore, Store
@@ -74,7 +74,11 @@ class Checker:
 
         if last.hostname == first.hostname:
             about, about_facts = last, first_facts
-            result = judge(last, first_facts, page, self._brands, now)
+            # Everything else is about the whole site or the page we read. Google's answer is
+            # about one exact link, so ask about the page people land on too.
+            if not first_facts.blocklisted and link_key(last) != link_key(first):
+                about_facts = (await self._ask_google(last)).add_to(first_facts)
+            result = judge(last, about_facts, page, self._brands, now)
         else:
             # Judge both ends and keep the worse. Scam sites often send anything that
             # looks like a robot to google.com, and that mustn't make them look fine.

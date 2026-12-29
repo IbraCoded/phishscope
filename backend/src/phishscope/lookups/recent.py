@@ -28,7 +28,7 @@ class RecentAnswers:
         return len(self._saved)
 
     def get(self, target: Target) -> GoogleAnswer | None:
-        key = _key(target)
+        key = link_key(target)
         answer, expires_at = self._saved.get(key, (None, None))
         if expires_at is None or expires_at <= self._clock():
             return None
@@ -42,14 +42,14 @@ class RecentAnswers:
         expires_at = asked_at + min(answer.keep - SPARE, LONGEST)
         if answer.failed or expires_at <= now:
             return
-        key = _key(target)
+        key = link_key(target)
         self._saved[key] = answer, expires_at
         self._saved.move_to_end(key)
         if len(self._saved) > self._most:
             self._saved.popitem(last=False)  # the one unused for longest
 
 
-def _key(target: Target) -> bytes:
+def link_key(target: Target) -> bytes:
     """A hash of the link, leaving out #fragments, which never change which page it is."""
     parts = urlsplit(target.url.strip())
     login = parts.netloc.rpartition("@")[0]

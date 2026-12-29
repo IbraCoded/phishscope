@@ -49,7 +49,8 @@ async def test_pages_and_health(client: httpx.AsyncClient) -> None:
     assert "default-src 'self'" in home.headers["content-security-policy"]
     for notice in ("We can be wrong", "may share it with others", "can't guarantee"):
         assert notice in " ".join(home.text.split("<button")[0].split())  # before the button, so before use
-    assert "may share them with other companies" in " ".join((await client.get("/privacy")).text.split())
+    privacy = " ".join((await client.get("/privacy")).text.split())
+    assert "the page it leads to" in privacy and "may share them with other companies" in privacy
     for path in ("/privacy", "/static/app.js", "/static/style.css", "/healthz", "/readyz"):
         assert (await client.get(path)).status_code == 200
 
