@@ -72,43 +72,57 @@ class Checker:
         last = _target_or(first, fetched.final_url)
         page = read_page(fetched.html, fetched.final_url, self._brands) if fetched.html is not None else None
 
-        if last.hostname == first.hostname:
-            about, about_facts = last, first_facts
+        last_facts = first_facts
+        if last.hostname != first.hostname:
+            last_facts = await self._facts_for(last, now)
+        elif not first_facts.blocklisted and link_key(last) != link_key(first):
             # Everything else is about the whole site or the page we read. Google's answer is
             # about one exact link, so ask about the page people land on too.
-            if not first_facts.blocklisted and link_key(last) != link_key(first):
-                about_facts = (await self._ask_google(last)).add_to(first_facts)
-            result = judge(last, about_facts, page, self._brands, now)
-        else:
-            # Judge both ends and keep the worse. Scam sites often send anything that
-            # looks like a robot to google.com, and that mustn't make them look fine.
-            start = judge(first, first_facts, None, self._brands, now)
-            last_facts = await self._facts_for(last, now)
-            end = judge(last, last_facts, page, self._brands, now)
-            if end.score >= start.score:
-                about, about_facts, result = last, last_facts, end
-            else:
-                about, about_facts, result = first, first_facts, start
+            last_facts = (await self._ask_google(last)).add_to(first_facts)
 
+        about, about_facts, result = self._worse_end(first, first_facts, last, last_facts, page, now)
         credit = None
         if about_facts.blocklisted:
             credit = Credit(learn_more=describe(about_facts.google_threats).learn_more)
         verdict = _verdict(about, first, last, result, page, first_facts, credit)
+
+        # What we keep must not show what Google said, so judge again as if we hadn't asked.
+        unasked = GoogleAnswer()
+        host, _, own = self._worse_end(
+            first, unasked.add_to(first_facts), last, unasked.add_to(last_facts), page, now
+        )
         await self._store.save_check(
             CheckRecord(
                 id=verdict.check_id,
                 source=source,
                 visitor=self._visitor_hash(visitor),
-                host=about.hostname,
-                level=result.level,
-                score=result.score,
-                # Google's terms limit keeping its answers, so record only our own findings.
-                signals=[s.code for s in result.signals if s.code != "blocklisted"],
+                host=host.hostname,
+                level=own.level,
+                score=own.score,
+                signals=[s.code for s in own.signals],
                 rules_version=RULES_VERSION,
             )
         )
-        log.info("checked", host=about.hostname, level=int(result.level), source=source)
+        log.info("checked", host=host.hostname, level=int(own.level), source=source)
         return verdict
+
+    def _worse_end(
+        self,
+        first: Target,
+        first_facts: Facts,
+        last: Target,
+        last_facts: Facts,
+        page: Page | None,
+        now: datetime,
+    ) -> tuple[Target, Facts, Result]:
+        """Judge where the link starts and where it ends, and keep the worse. Scam sites often send
+        anything that looks like a robot to google.com, and that mustn't make them look fine."""
+        end = judge(last, last_facts, page, self._brands, now)
+        if last.hostname != first.hostname:
+            start = judge(first, first_facts, None, self._brands, now)
+            if start.score > end.score:
+                return first, first_facts, start
+        return last, last_facts, end
 
     async def _facts_for(self, target: Target, now: datetime) -> Facts:
         site, google = await asyncio.gather(self._site_facts(target, now), self._ask_google(target))

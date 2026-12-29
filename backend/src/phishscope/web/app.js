@@ -91,10 +91,10 @@ $("form").addEventListener("submit", async (event) => {
 });
 
 $("feedback").addEventListener("click", async (event) => {
-  if (!event.target.dataset.right || !checkId) return;
+  if (!event.target.dataset.scam || !checkId) return;
   const answer = {
     check_id: checkId,
-    was_right: event.target.dataset.right === "true",
+    was_scam: event.target.dataset.scam === "true",
   };
   checkId = null;
   $("feedback").hidden = true;

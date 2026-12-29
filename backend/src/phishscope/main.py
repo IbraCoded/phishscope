@@ -40,7 +40,7 @@ class CheckIn(BaseModel):
 class FeedbackIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     check_id: uuid.UUID
-    was_right: bool
+    was_scam: bool
 
 
 class RateLimiter:
@@ -109,7 +109,7 @@ def create_app(
 
     @app.post("/api/feedback", status_code=204)
     async def feedback(body: FeedbackIn, request: Request) -> Response:
-        if not await request.app.state.store.save_feedback(body.check_id, body.was_right):
+        if not await request.app.state.store.save_feedback(body.check_id, body.was_scam):
             raise HTTPException(404, "We don't have that check.")
         return Response(status_code=204)
 

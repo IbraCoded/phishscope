@@ -1,7 +1,10 @@
 import asyncio
+from dataclasses import replace
 from datetime import timedelta
+from uuid import UUID
 
 import pytest
+from structlog.testing import capture_logs
 
 from phishscope.checker import Checker
 from phishscope.config import Settings
@@ -101,16 +104,44 @@ async def test_only_the_site_name_is_stored(
     assert record.visitor is not None and "12345" not in record.visitor
 
 
-async def test_googles_answer_is_shown_but_not_stored(
+@pytest.mark.parametrize(
+    ("start", "end", "listed"),
+    [
+        ("https://paypal-login.com/", "https://paypal-login.com/", "https://paypal-login.com/"),
+        ("https://example.com/", "https://example.com/", "https://example.com/"),
+        ("https://example.com/go", "https://example.com/landing", "https://example.com/landing"),
+        # Google's answer changes which end the visitor is warned about, so that mustn't show either.
+        ("https://example.com/", "https://paypal-login.com/", "https://example.com/"),
+        ("https://paypal-login.com/", "https://example.com/", "https://example.com/"),
+    ],
+)
+async def test_nothing_we_keep_shows_that_google_listed_a_link(
+    brands: BrandIndex, clock: FakeClock, start: str, end: str, listed: str
+) -> None:
+    kept = []
+    for answer in (GoogleAnswer(listed=False), GoogleAnswer(listed=True, threats=("MALWARE",))):
+        net, store = FakeInternet(), MemoryStore()
+        net.page(start, "<title>Hello</title>", ends_at=end)
+        net.google[listed] = answer
+        checker = Checker(
+            brands=brands, facts=net, store=store, settings=Settings(), fetch=net.fetch, clock=clock
+        )
+        with capture_logs() as logs:
+            verdict = await checker.check(start, source="web")
+        assert (verdict.level is Level.DANGER) is bool(answer.listed)  # the visitor is still warned
+        (record,) = store.checks.values()
+        kept.append((replace(record, id=UUID(int=0)), logs))
+    assert kept[0] == kept[1]
+
+
+async def test_our_own_result_is_kept_when_google_warns(
     checker: Checker, internet: FakeInternet, store: MemoryStore
 ) -> None:
     url = "https://paypal-login.com/"
-    internet.google[url] = GoogleAnswer(listed=True, threats=("SOCIAL_ENGINEERING",))
-    verdict = await checker.check(url, source="web")
-    assert verdict.credit is not None
+    internet.google[url] = GoogleAnswer(listed=True)
+    await checker.check(url, source="web")
     (record,) = store.checks.values()
-    assert record.level == Level.DANGER
-    assert record.signals == ["lookalike_added_words"]  # our own finding is still there
+    assert (record.level, record.signals) == (Level.NOTICE, ["lookalike_added_words"])
 
 
 async def test_lookups_are_reused(checker: Checker, internet: FakeInternet) -> None:
