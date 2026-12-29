@@ -41,8 +41,24 @@ def test_time_counts_from_when_we_asked(clock: FakeClock) -> None:
     assert recent.get(A) is None
 
 
+def test_an_answer_is_dropped_before_google_says_it_expires(clock: FakeClock) -> None:
+    # It must still be valid when the person sees the warning, and a check takes a few seconds.
+    recent = RecentAnswers(clock)
+    recent.save(A, GoogleAnswer(listed=True, keep=timedelta(minutes=5)), clock())
+    clock.now += timedelta(minutes=4, seconds=29)
+    assert recent.get(A) is not None
+    clock.now += timedelta(seconds=1)
+    assert recent.get(A) is None
+
+
 @pytest.mark.parametrize(
-    "answer", [GoogleAnswer(listed=True), GoogleAnswer(failed=True, keep=timedelta(hours=1)), GoogleAnswer()]
+    "answer",
+    [
+        GoogleAnswer(listed=True),
+        GoogleAnswer(listed=True, keep=timedelta(seconds=30)),
+        GoogleAnswer(failed=True, keep=timedelta(hours=1)),
+        GoogleAnswer(),
+    ],
 )
 def test_answers_we_may_not_reuse_are_not_kept(clock: FakeClock, answer: GoogleAnswer) -> None:
     recent = RecentAnswers(clock)

@@ -18,6 +18,7 @@ class Facts:
     cert_issued_at: datetime | None = None
     cert_issuer: str | None = None
     blocklisted: bool | None = None
+    google_threats: tuple[str, ...] = ()  # what kind of danger, in Google's words
     rank: int | None = None  # Tranco popularity, 1 = most popular
     failed: tuple[str, ...] = ()  # lookups that broke or ran out of time
 
@@ -39,7 +40,7 @@ class Facts:
         values = {k: v for k, v in data.items() if k in known}
         for name in _DATES & values.keys():
             values[name] = datetime.fromisoformat(values[name]) if values[name] else None
-        for name in {"nameservers", "failed"} & values.keys():
+        for name in {"nameservers", "google_threats", "failed"} & values.keys():
             values[name] = tuple(values[name])
         return cls(**values)
 
@@ -49,13 +50,16 @@ class GoogleAnswer:
     """What Google says about one exact link. Kept apart from Facts, which are about the whole site."""
 
     listed: bool | None = None
+    threats: tuple[str, ...] = ()
     keep: timedelta = timedelta(0)  # how long Google lets us reuse this. Zero: ask again next time
     failed: bool = False
 
     def add_to(self, site: Facts) -> Facts:
         """Always replaces what `site` says, which may be old or about another page."""
         failed = {*site.failed, "safe_browsing"} if self.failed else site.failed
-        return replace(site, blocklisted=self.listed, failed=tuple(sorted(failed)))
+        return replace(
+            site, blocklisted=self.listed, google_threats=self.threats, failed=tuple(sorted(failed))
+        )
 
 
 def _days(since: datetime | None, now: datetime) -> float | None:

@@ -54,9 +54,17 @@ async def test_safe_browsing_sends_the_full_link() -> None:
 
     async with client(answer) as http:
         found = await lookup_safe_browsing(http, "key", "https://bad.example/login?x=1")
-    assert found == GoogleAnswer(listed=True, keep=timedelta(minutes=5))
+    assert found == GoogleAnswer(listed=True, threats=("SOCIAL_ENGINEERING",), keep=timedelta(minutes=5))
     async with client(lambda _: httpx.Response(200, json={})) as http:
         assert await lookup_safe_browsing(http, "key", "https://ok.example/") == GoogleAnswer(listed=False)
+
+
+async def test_every_kind_of_threat_is_kept_once() -> None:
+    threats = [{"threatTypes": ["SOCIAL_ENGINEERING", "MALWARE"]}, {"threatTypes": ["MALWARE"]}, {}]
+    async with client(lambda _: httpx.Response(200, json={"threats": threats})) as http:
+        found = await lookup_safe_browsing(http, "key", "https://bad.example/")
+    assert found == GoogleAnswer(listed=True, threats=("MALWARE", "SOCIAL_ENGINEERING"))
+    assert found.add_to(Facts()) == Facts(blocklisted=True, google_threats=found.threats)
 
 
 @pytest.mark.parametrize(
@@ -130,5 +138,10 @@ async def test_slow_and_broken_lookups_do_not_spoil_the_rest(monkeypatch: pytest
 
 
 def test_facts_survive_being_stored() -> None:
-    facts = Facts(registered_at=datetime(2026, 1, 1, tzinfo=UTC), nameservers=("a", "b"), failed=("dns",))
+    facts = Facts(
+        registered_at=datetime(2026, 1, 1, tzinfo=UTC),
+        nameservers=("a", "b"),
+        google_threats=("MALWARE",),
+        failed=("dns",),
+    )
     assert Facts.from_dict(facts.to_dict()) == facts
