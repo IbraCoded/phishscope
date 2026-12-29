@@ -149,6 +149,39 @@ async def test_one_page_does_not_speak_for_the_rest_of_the_site(
     assert internet.asked_google == [home, listed]
 
 
+@pytest.mark.parametrize(
+    ("first", "final", "level"),
+    [
+        (GoogleAnswer(listed=False), LISTED, Level.DANGER),
+        (LISTED, GoogleAnswer(listed=False), Level.DANGER),
+        (GoogleAnswer(failed=True), LISTED, Level.DANGER),
+        (LISTED, GoogleAnswer(failed=True), Level.DANGER),
+        (GoogleAnswer(listed=False), GoogleAnswer(listed=False), Level.NONE),
+    ],
+)
+async def test_google_is_asked_about_both_ends_of_a_redirect_on_one_site(
+    checker: Checker, internet: FakeInternet, first: GoogleAnswer, final: GoogleAnswer, level: Level
+) -> None:
+    start, end = "https://example.com/go", "https://example.com/landing"
+    internet.page(start, "<title>Hello</title>", ends_at=end)
+    internet.google = {start: first, end: final}
+    verdict = await checker.check(start, source="web")
+    assert verdict.level is level
+    assert (verdict.credit is not None) is (level is Level.DANGER)
+    assert verdict.leads_to is None
+    assert internet.lookups == ["example.com"]
+
+
+async def test_google_is_asked_once_when_the_page_is_the_same(
+    checker: Checker, internet: FakeInternet
+) -> None:
+    url = "https://example.com/a"
+    internet.google[url] = GoogleAnswer(listed=False)  # may not be reused, so asking twice would show
+    internet.page(url, "<title>Hello</title>", ends_at=f"{url}#top")
+    await checker.check(url, source="web")
+    assert internet.asked_google == [url]
+
+
 async def test_when_google_fails_we_ask_again_next_time(checker: Checker, internet: FakeInternet) -> None:
     url = "https://example.com/"
     internet.google[url] = GoogleAnswer(failed=True)
