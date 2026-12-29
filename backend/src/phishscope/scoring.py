@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from enum import IntEnum
 
+from phishscope.advisory import describe
 from phishscope.detection.brands import BrandIndex
 from phishscope.detection.hosts import Target
 from phishscope.detection.lookalike import Kind, Lookalike, fakes_government, find_lookalike
@@ -167,7 +168,7 @@ def _page(e: Evidence) -> list[Signal]:
 
 def _outside(e: Evidence) -> list[Signal]:
     if e.facts.blocklisted:
-        return [Signal("blocklisted", 1.0, "Google lists this as a dangerous site.")]
+        return [Signal("blocklisted", 1.0, describe(e.facts.google_threats).message)]
     if e.target.is_shared_host:
         return []
     age = e.facts.age_days(e.now)

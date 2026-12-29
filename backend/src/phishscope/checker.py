@@ -13,6 +13,7 @@ import structlog
 from pydantic import BaseModel
 
 from phishscope import __version__
+from phishscope.advisory import Credit, describe
 from phishscope.config import Settings
 from phishscope.detection.brands import BrandIndex
 from phishscope.detection.hosts import InvalidLink, Target, find_link, parse_target
@@ -36,7 +37,9 @@ class Verdict(BaseModel):
     level: Level
     headline: str
     reasons: list[str]
+    credit: Credit | None  # only when Google lists the link. Belongs to the first reason
     advice: str
+    caution: str | None  # goes with every warning
 
 
 class Checker:
@@ -70,15 +73,23 @@ class Checker:
         page = read_page(fetched.html, fetched.final_url, self._brands) if fetched.html is not None else None
 
         if last.hostname == first.hostname:
-            about, result = last, judge(last, first_facts, page, self._brands, now)
+            about, about_facts = last, first_facts
+            result = judge(last, first_facts, page, self._brands, now)
         else:
             # Judge both ends and keep the worse. Scam sites often send anything that
             # looks like a robot to google.com, and that mustn't make them look fine.
             start = judge(first, first_facts, None, self._brands, now)
-            end = judge(last, await self._facts_for(last, now), page, self._brands, now)
-            about, result = (last, end) if end.score >= start.score else (first, start)
+            last_facts = await self._facts_for(last, now)
+            end = judge(last, last_facts, page, self._brands, now)
+            if end.score >= start.score:
+                about, about_facts, result = last, last_facts, end
+            else:
+                about, about_facts, result = first, first_facts, start
 
-        verdict = _verdict(about, first, last, result, page, first_facts)
+        credit = None
+        if about_facts.blocklisted:
+            credit = Credit(learn_more=describe(about_facts.google_threats).learn_more)
+        verdict = _verdict(about, first, last, result, page, first_facts, credit)
         await self._store.save_check(
             CheckRecord(
                 id=verdict.check_id,
@@ -143,6 +154,7 @@ _HEADLINES = {
     Level.NOTICE: "Something here is worth a second look",
     Level.NONE: "We found no warning signs",
 }
+_CAUTION = "We can be wrong, and sometimes warn about honest sites."
 _ADVICE = {
     Level.DANGER: "Don't open it, and don't enter anything. If you already have, call your bank now.",
     Level.CAREFUL: "Don't enter passwords, card details or codes. Open the company's own app or website instead.",
@@ -152,9 +164,17 @@ _ADVICE = {
 
 
 def _verdict(
-    about: Target, first: Target, last: Target, result: Result, page: Page | None, facts: Facts
+    about: Target,
+    first: Target,
+    last: Target,
+    result: Result,
+    page: Page | None,
+    facts: Facts,
+    credit: Credit | None,
 ) -> Verdict:
     headline, advice = _HEADLINES[result.level], _ADVICE[result.level]
+    if credit:
+        headline = "This link may be dangerous"  # Google asks us not to sound certain
     reasons = [s.message for s in result.signals[:4]] if result.level else []
     if page is None or page.needs_scripts:
         if facts.resolves is False:
@@ -171,7 +191,9 @@ def _verdict(
         level=result.level,
         headline=headline,
         reasons=reasons,
+        credit=credit,
         advice=advice,
+        caution=_CAUTION if result.level else None,
     )
 
 

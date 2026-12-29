@@ -112,7 +112,11 @@ async def lookup_safe_browsing(http: httpx.AsyncClient, key: str, url: str) -> G
     response = await http.get(SAFE_BROWSING, params={"key": key, "urls": url, "alt": "json"})
     response.raise_for_status()
     answer = response.json()
-    return GoogleAnswer(listed=bool(answer.get("threats")), keep=_duration(answer.get("cacheDuration")))
+    threats = answer.get("threats") or []
+    kinds = {kind for threat in threats for kind in threat.get("threatTypes", [])}
+    return GoogleAnswer(
+        listed=bool(threats), threats=tuple(sorted(kinds)), keep=_duration(answer.get("cacheDuration"))
+    )
 
 
 def _duration(value: object) -> timedelta:

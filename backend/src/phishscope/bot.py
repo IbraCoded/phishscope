@@ -14,6 +14,7 @@ from typing import Any
 import httpx
 import structlog
 
+from phishscope.advisory import Credit
 from phishscope.checker import Checker, Verdict, open_checker
 from phishscope.config import get_settings
 from phishscope.detection.hosts import InvalidLink
@@ -27,8 +28,14 @@ log = structlog.get_logger(__name__)
 WELCOME = (
     "Forward me a suspicious message, or paste a link, and I'll look for signs of a scam.\n\n"
     "I open the link for you, so you don't have to. Don't send me password-reset or sign-in "
-    "links. I keep the site's name and my answer, not your message."
+    "links. I keep the site's name and my answer, not your message.\n\n"
+    "I can be wrong. I may miss a scam, or warn about an honest site. I send the link to Google "
+    "Safe Browsing, which may share it with others. Google can't guarantee its information is "
+    "complete or free of mistakes.\n\n"
+    "Each answer is only what I found when you sent the link. Sites change, so send it again if "
+    "you come back to it later."
 )
+NO_PREVIEW = {"link_preview_options": {"is_disabled": True}}
 ICONS = {Level.NONE: "⚪", Level.NOTICE: "🟡", Level.CAREFUL: "🟠", Level.DANGER: "🔴"}
 
 
@@ -91,7 +98,7 @@ class Bot:
         await self._call("answerCallbackQuery", callback_query_id=tap["id"], text="Thank you")
 
     async def _say(self, chat: int, text: str, **extra: Any) -> None:
-        await self._call("sendMessage", chat_id=chat, text=text, parse_mode="HTML", **extra)
+        await self._call("sendMessage", chat_id=chat, text=text, parse_mode="HTML", **NO_PREVIEW, **extra)
 
     async def _call(self, method: str, **params: Any) -> Any:
         response = await self._http.post(f"{self._base}/{method}", json=params)
@@ -107,9 +114,24 @@ def reply(verdict: Verdict) -> str:
     lines.append(f"<code>{html.escape(verdict.host)}</code>")
     if verdict.leads_to:
         lines.append(f"The link leads to <code>{html.escape(verdict.leads_to)}</code>")
-    lines += ["", *(f"• {_no_links(reason)}" for reason in verdict.reasons)]
-    lines += ["", _no_links(verdict.advice)]
+    reasons = [f"• {_no_links(reason)}" for reason in verdict.reasons]
+    if verdict.credit:
+        reasons.insert(1, _credit(verdict.credit))  # Google's reason is always the first
+    lines += ["", *reasons, "", _no_links(verdict.advice), ""]
+    if verdict.caution:
+        lines.append(html.escape(verdict.caution))
+    # The message stays in the chat long after our answer goes out of date.
+    lines.append("This is what we found when you sent the link. Send it again if you check back later.")
     return "\n".join(lines)
+
+
+def _credit(credit: Credit) -> str:
+    line = f"{_link(credit.link, credit.text)}. {html.escape(credit.notice, quote=False)}"
+    return f"{line} {_link(credit.learn_more, 'Learn more')}." if credit.learn_more else line
+
+
+def _link(url: str, text: str) -> str:
+    return f'<a href="{html.escape(url)}">{html.escape(text)}</a>'
 
 
 def _no_links(text: str) -> str:

@@ -21,13 +21,30 @@ async function post(path, body) {
   return data;
 }
 
+function link(url, text) {
+  const a = document.createElement("a");
+  a.href = url;
+  a.textContent = text;
+  return a;
+}
+
+function creditLine({ text, link: url, notice, learn_more }) {
+  const line = document.createElement("p");
+  line.className = "credit";
+  line.append(link(url, text), `. ${notice}`);
+  if (learn_more) line.append(" ", link(learn_more, "Learn more"), ".");
+  return line;
+}
+
 function show({
   level = 0,
   headline,
   host = "",
   leads_to = null,
   reasons = [],
+  credit = null,
   advice = "",
+  caution = null,
 }) {
   $("result").hidden = false;
   $("result").dataset.level = level;
@@ -43,7 +60,11 @@ function show({
       return item;
     }),
   );
+  // Google's reason is always the first, and its credit belongs with that one only.
+  if (credit) $("reasons").firstElementChild.append(creditLine(credit));
   $("advice").textContent = advice;
+  $("caution").textContent = caution ?? "";
+  $("caution").hidden = !caution;
   $("feedback").hidden = checkId === null;
 }
 

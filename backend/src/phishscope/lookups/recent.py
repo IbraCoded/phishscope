@@ -12,6 +12,8 @@ from phishscope.lookups.facts import GoogleAnswer
 # Google's terms only allow a warning if we heard from Google in the last 30 minutes.
 # The spare five minutes cover the time a check takes.
 LONGEST = timedelta(minutes=25)
+# Google's own expiry must not pass before the person sees the warning, for the same reason.
+SPARE = timedelta(seconds=30)
 
 
 class RecentAnswers:
@@ -37,7 +39,7 @@ class RecentAnswers:
         now = self._clock()
         for key in [key for key, (_, expires_at) in self._saved.items() if expires_at <= now]:
             del self._saved[key]
-        expires_at = asked_at + min(answer.keep, LONGEST)
+        expires_at = asked_at + min(answer.keep - SPARE, LONGEST)
         if answer.failed or expires_at <= now:
             return
         key = _key(target)
