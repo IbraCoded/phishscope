@@ -59,7 +59,7 @@ class Result:
 
 def judge(target: Target, facts: Facts, page: Page | None, brands: BrandIndex, now: datetime) -> Result:
     """The one way to score a site. The checker and the collector both use it, so the
-    scores we save for training are the same ones people would have seen."""
+    scores we save for training follow the same rules. The collector leaves Google out."""
     # Google owns sites.google.com, but anyone can publish there, so it isn't "official".
     is_official = not target.is_shared_host and brands.owner_of(target.registrable_domain) is not None
     return _evaluate(Evidence(target, now, find_lookalike(target, brands), facts, page, is_official))

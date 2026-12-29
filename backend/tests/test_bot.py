@@ -70,11 +70,23 @@ async def test_every_answer_says_when_it_was_true(bot: Bot, sent: Sent, internet
 
 async def test_taps_are_recorded(bot: Bot, sent: Sent, store: MemoryStore) -> None:
     await bot.handle(message("https://example.com"))
-    button = sent[0][1]["reply_markup"]["inline_keyboard"][0][1]
-    assert len(button["callback_data"]) <= 64  # Telegram's limit
-    await bot.handle({"update_id": 2, "callback_query": {"id": "9", "data": button["callback_data"]}})
-    assert list(store.feedback.values()) == [False]
-    assert sent[-1][0] == "answerCallbackQuery"
+    assert sent[0][1]["text"].endswith("Do you know if this was a scam?")
+    scam, genuine = sent[0][1]["reply_markup"]["inline_keyboard"][0]
+    for button, was_scam in ((scam, True), (genuine, False)):
+        assert len(button["callback_data"]) <= 64  # Telegram's limit
+        await bot.handle({"update_id": 2, "callback_query": {"id": "9", "data": button["callback_data"]}})
+        assert list(store.feedback.values()) == [was_scam]
+        assert sent[-1][0] == "answerCallbackQuery"
+
+
+async def test_buttons_from_before_the_question_changed_are_not_misread(
+    bot: Bot, sent: Sent, store: MemoryStore
+) -> None:
+    await bot.handle(message("https://example.com"))
+    (check_id,) = store.checks
+    await bot.handle({"update_id": 2, "callback_query": {"id": "9", "data": f"y:{check_id}"}})
+    assert store.feedback == {}
+    assert sent[-1][0] == "answerCallbackQuery"  # or the button would keep spinning
 
 
 async def test_start_no_link_and_groups(bot: Bot, sent: Sent) -> None:

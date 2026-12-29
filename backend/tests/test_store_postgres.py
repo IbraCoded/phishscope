@@ -101,6 +101,7 @@ def a_sample(**changes: Any) -> dict[str, Any]:
         "registrable_domain": "example.com",
         "label": "phish",
         "source": "phishunt",
+        "flagged_by": ["openphish", "urlscan"],
         "collected_at": NOW,
         "fetch_status": "ok",
         "html_gz": gzip.compress("<title>Pay ₦5,000</title>".encode()),
@@ -125,7 +126,7 @@ async def test_a_check_is_saved_as_it_was_given(postgres: PostgresStore, engine:
         row = await db.get_one(CheckRow, check.id)
     for name in CheckRecord.__slots__:
         assert getattr(row, name) == getattr(check, name), name
-    assert row.was_right is None
+    assert row.was_scam is None
     # The database fills in the time. Its clock may differ slightly from ours.
     assert abs(row.created_at - before) < timedelta(minutes=1)
 
@@ -148,8 +149,8 @@ async def test_feedback_is_saved_on_the_right_check_and_can_change(
     for answer in (True, False):
         assert await postgres.save_feedback(check.id, answer)
         async with AsyncSession(engine) as db:
-            assert (await db.get_one(CheckRow, check.id)).was_right is answer
-            assert (await db.get_one(CheckRow, other.id)).was_right is None
+            assert (await db.get_one(CheckRow, check.id)).was_scam is answer
+            assert (await db.get_one(CheckRow, other.id)).was_scam is None
 
 
 async def test_feedback_needs_a_check_we_know(either: Store) -> None:
@@ -227,6 +228,17 @@ async def test_a_page_we_could_not_read_is_saved_as_missing(
     missing = select(func.count()).where(SampleRow.page.is_(None), SampleRow.html_gz.is_(None))
     async with AsyncSession(engine) as db:
         assert await db.scalar(missing) == 1
+
+
+async def test_the_previous_version_can_still_save_samples(
+    postgres: PostgresStore, engine: AsyncEngine
+) -> None:
+    sample = a_sample()
+    del sample["flagged_by"]  # as it was before we recorded this
+    assert await postgres.save_sample(sample)
+    unknown = select(func.count()).where(SampleRow.flagged_by.is_(None))
+    async with AsyncSession(engine) as db:
+        assert await db.scalar(unknown) == 1
 
 
 async def test_an_unknown_label_is_refused(postgres: PostgresStore) -> None:

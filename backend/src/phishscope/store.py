@@ -50,7 +50,9 @@ class CheckRow(Base):
     score: Mapped[float]
     signals: Mapped[list[str]] = mapped_column(ARRAY(Text))
     rules_version: Mapped[str] = mapped_column(String(32))
-    was_right: Mapped[bool | None]  # what the visitor told us
+    was_scam: Mapped[bool | None]  # what the visitor told us about the link
+    # The old question, "Were we right?". No longer used. Remove it in a later release.
+    was_right: Mapped[bool | None]
 
 
 class FactsRow(Base):
@@ -79,6 +81,9 @@ class SampleRow(Base):
     registrable_domain: Mapped[str] = mapped_column(String(253))
     label: Mapped[str] = mapped_column(String(8))
     source: Mapped[str] = mapped_column(String(32))
+    # Which services had flagged the link, never Google. NULL: not from a feed, or saved before
+    # we recorded this.
+    flagged_by: Mapped[list[str] | None] = mapped_column(ARRAY(Text))
     collected_at: Mapped[datetime] = mapped_column(Timestamp)
     fetch_status: Mapped[str] = mapped_column(String(16))
     html_gz: Mapped[bytes | None] = mapped_column(LargeBinary)
@@ -104,7 +109,7 @@ class CheckRecord:
 class Store(Protocol):
     async def ping(self) -> None: ...
     async def save_check(self, check: CheckRecord) -> None: ...
-    async def save_feedback(self, check_id: uuid.UUID, was_right: bool) -> bool: ...
+    async def save_feedback(self, check_id: uuid.UUID, was_scam: bool) -> bool: ...
     async def cached_facts(self, host: str, now: datetime) -> Facts | None: ...
     async def cache_facts(self, host: str, facts: Facts, keep: timedelta, now: datetime) -> None: ...
     async def new_urls(self, urls: list[str], label: str) -> list[str]: ...
@@ -144,9 +149,9 @@ class PostgresStore:
                 )
             )
 
-    async def save_feedback(self, check_id: uuid.UUID, was_right: bool) -> bool:
+    async def save_feedback(self, check_id: uuid.UUID, was_scam: bool) -> bool:
         change = (
-            update(CheckRow).where(CheckRow.id == check_id).values(was_right=was_right).returning(CheckRow.id)
+            update(CheckRow).where(CheckRow.id == check_id).values(was_scam=was_scam).returning(CheckRow.id)
         )
         async with self._session.begin() as db:
             return (await db.execute(change)).first() is not None
@@ -199,10 +204,10 @@ class MemoryStore:
     async def save_check(self, check: CheckRecord) -> None:
         self.checks[check.id] = check
 
-    async def save_feedback(self, check_id: uuid.UUID, was_right: bool) -> bool:
+    async def save_feedback(self, check_id: uuid.UUID, was_scam: bool) -> bool:
         if check_id not in self.checks:
             return False
-        self.feedback[check_id] = was_right
+        self.feedback[check_id] = was_scam
         return True
 
     async def cached_facts(self, host: str, now: datetime) -> Facts | None:

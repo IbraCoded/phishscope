@@ -28,7 +28,7 @@ log = structlog.get_logger(__name__)
 WELCOME = (
     "Forward me a suspicious message, or paste a link, and I'll look for signs of a scam.\n\n"
     "I open the link for you, so you don't have to. Don't send me password-reset or sign-in "
-    "links. I keep the site's name and my answer, not your message.\n\n"
+    "links. I keep the site's name and what my own checks found, not your message.\n\n"
     "I can be wrong. I may miss a scam, or warn about an honest site. I send the link to Google "
     "Safe Browsing, which may share it with others. Google can't guarantee its information is "
     "complete or free of mistakes.\n\n"
@@ -87,15 +87,19 @@ class Bot:
             await self._say(chat, html.escape(str(exc)))
             return
         buttons = [
-            {"text": "👍 Right", "callback_data": f"y:{verdict.check_id}"},
-            {"text": "👎 Wrong", "callback_data": f"n:{verdict.check_id}"},
+            {"text": "It was a scam", "callback_data": f"scam:{verdict.check_id}"},
+            {"text": "It was genuine", "callback_data": f"genuine:{verdict.check_id}"},
         ]
         await self._say(chat, reply(verdict), reply_markup={"inline_keyboard": [buttons]})
 
     async def _on_tap(self, tap: dict[str, Any]) -> None:
         answer, _, check_id = tap.get("data", "").partition(":")
-        await self._store.save_feedback(uuid.UUID(check_id), was_right=answer == "y")
-        await self._call("answerCallbackQuery", callback_query_id=tap["id"], text="Thank you")
+        thanks = "Thank you"
+        if answer in {"scam", "genuine"}:
+            await self._store.save_feedback(uuid.UUID(check_id), was_scam=answer == "scam")
+        else:  # "y" or "n", from when we asked "Were we right?"
+            thanks = "That button is out of date. Send the link again."
+        await self._call("answerCallbackQuery", callback_query_id=tap["id"], text=thanks)
 
     async def _say(self, chat: int, text: str, **extra: Any) -> None:
         await self._call("sendMessage", chat_id=chat, text=text, parse_mode="HTML", **NO_PREVIEW, **extra)
@@ -122,6 +126,7 @@ def reply(verdict: Verdict) -> str:
         lines.append(html.escape(verdict.caution))
     # The message stays in the chat long after our answer goes out of date.
     lines.append("This is what we found when you sent the link. Send it again if you check back later.")
+    lines += ["", "Do you know if this was a scam?"]
     return "\n".join(lines)
 
 

@@ -38,6 +38,7 @@ Postgres tests skip themselves when there's no database. Say so if they were ski
 
 **Privacy**
 - Never store or log a full link or message from a user. We keep the site's name only.
+- Google's answers are for live warnings only. Never store, log or train on them.
 - If what we store or send elsewhere changes, `web/privacy.html` changes in the same pull request.
 - Never commit secrets, `.env` files, collected pages, backups or trained models. This repo is public.
 
