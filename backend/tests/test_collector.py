@@ -25,7 +25,8 @@ def listed(url: str, first_seen: str = "2026-12-28T01:00:00+00:00", **flags: boo
 
 FEED = [
     listed("https://paypal-verify.com/x", malicious_openphish=True),
-    listed("http://127.0.0.1/", malicious_google=True),
+    listed("http://127.0.0.1/", malicious_urlscan=True),
+    listed("https://only-google.com/", malicious_google=True),
     listed("https://only-a-guess.com/"),
 ]
 
@@ -58,6 +59,8 @@ async def test_one_round(collector: Collector, internet: FakeInternet, store: Me
     totals = await collector.run_once()
     assert totals == {"phish_ok": 1, "benign_ok": 3, "skipped": 1}
     row = store.samples[("https://paypal-verify.com/x", "phish")]
+    assert row["flagged_by"] == ["openphish"]
+    assert {r["flagged_by"] for r in store.samples.values() if r["label"] == "benign"} == {None}
     assert gzip.decompress(row["html_gz"]).decode() == scam
     assert "claims_brand" in row["signals"]
     assert {r["source"] for r in store.samples.values()} == {
@@ -126,9 +129,26 @@ async def test_a_short_link_to_a_scam_still_counts(
 
 def test_links_need_a_second_opinion_and_newest_come_first() -> None:
     old = listed("https://old.com/", "2026-03-01T00:00:00+00:00", malicious_urlscan=True)
-    new = listed("https://new.com/", "2026-12-28T00:00:00+00:00", malicious_google=True)
+    new = listed("https://new.com/", "2026-12-28T00:00:00+00:00", malicious_phishtank=True)
     guess = listed("https://guess.com/")
-    assert confirmed_links([old, guess, new, old]) == ["https://new.com/", "https://old.com/"]
+    assert list(confirmed_links([old, guess, new, old])) == ["https://new.com/", "https://old.com/"]
+
+
+def test_googles_opinion_alone_is_not_enough_and_is_never_recorded() -> None:
+    rows = [
+        listed("https://google-only.com/", malicious_google=True),
+        listed("https://both.com/", malicious_google=True, malicious_urlscan=True, malicious_openphish=True),
+        listed("https://unknown-service.com/", malicious_brand_new=True),  # it might just repeat Google
+    ]
+    assert confirmed_links(rows) == {"https://both.com/": ["openphish", "urlscan"]}
+
+
+def test_a_link_listed_twice_keeps_every_service() -> None:
+    rows = [
+        listed("https://a.com/", malicious_urlscan=True),
+        listed("https://a.com/", malicious_tweetfeed=True),
+    ]
+    assert confirmed_links(rows) == {"https://a.com/": ["tweetfeed", "urlscan"]}
 
 
 def test_one_kit_cannot_fill_the_dataset() -> None:

@@ -39,6 +39,9 @@ from phishscope.store import PostgresStore, Store
 log = structlog.get_logger(__name__)
 
 RANK_BANDS = ((1, 10_000), (10_001, 100_000), (100_001, 1_000_000))
+# phishunt says which services flagged each link. Google isn't here, because its terms limit
+# keeping its answers. A new service has to be added by hand, in case it only repeats Google.
+FLAGGED_BY = ("openphish", "phishtank", "tweetfeed", "urlscan")
 MAX_PER_DOMAIN = 3  # one scam kit can fill a feed with a thousand near-identical links
 _SIGN_IN = re.compile(r"\b(sign|log)[\s-]?(in|on)\b|\bmy account\b", re.IGNORECASE)
 
@@ -74,23 +77,23 @@ class Collector:
         benign = sample_sites(s.data_dir / "tranco.csv", s.benign_per_run, self._rng)
         benign = await self._store.new_urls(benign, "benign")
         results = await asyncio.gather(
-            *(self._save(url, "phish", "phishunt") for url in phish),
+            *(self._save(url, "phish", "phishunt", flagged_by) for url, flagged_by in phish.items()),
             *(self._save_genuine(url) for url in benign),
         )
         totals: Counter[str] = sum(results, Counter())
         log.info("collected", **totals)
         return totals
 
-    async def _new_phish(self, limit: int) -> list[str]:
+    async def _new_phish(self, limit: int) -> dict[str, list[str]]:
         response = await self._http.get(self._settings.phish_feed_url, follow_redirects=True)
         response.raise_for_status()
         listed = response.json()["results"]
         links = confirmed_links(listed)
-        fresh = few_per_domain(await self._store.new_urls(links, "phish"), limit)
+        fresh = few_per_domain(await self._store.new_urls(list(links), "phish"), limit)
         log.info("feed_read", listed=len(listed), confirmed=len(links), chosen=len(fresh))
         if not links:
             log.warning("feed_empty", url=self._settings.phish_feed_url)
-        return fresh
+        return {url: links[url] for url in fresh}
 
     async def _save_genuine(self, url: str) -> Counter[str]:
         """A homepage, plus its sign-in page and one ordinary inner page if it links to them.
@@ -103,10 +106,14 @@ class Collector:
                 done += await self._save(link, "benign", source)
         return done
 
-    async def _save(self, url: str, label: str, source: str) -> Counter[str]:
-        return (await self._save_page(url, label, source))[0]
+    async def _save(
+        self, url: str, label: str, source: str, flagged_by: list[str] | None = None
+    ) -> Counter[str]:
+        return (await self._save_page(url, label, source, flagged_by))[0]
 
-    async def _save_page(self, url: str, label: str, source: str) -> tuple[Counter[str], str | None, str]:
+    async def _save_page(
+        self, url: str, label: str, source: str, flagged_by: list[str] | None = None
+    ) -> tuple[Counter[str], str | None, str]:
         try:
             async with self._slots:
                 listed = parse_target(url)
@@ -138,6 +145,7 @@ class Collector:
             "registrable_domain": target.registrable_domain,
             "label": label,
             "source": source,
+            "flagged_by": flagged_by,
             "collected_at": now,
             "fetch_status": status,
             # Keep the page itself, so when we improve how we read pages we can read old ones again.
@@ -153,18 +161,19 @@ class Collector:
         return Counter({outcome: 1}), html, fetched.final_url
 
 
-def confirmed_links(rows: list[dict[str, Any]]) -> list[str]:
-    """Links that another service has flagged too, newest first.
+def confirmed_links(rows: list[dict[str, Any]]) -> dict[str, list[str]]:
+    """Links that a service other than Google has flagged too, newest first, with which ones.
 
     phishunt describes its own list as "suspicion, not verdict". These links become the
     answers a model learns from, so one opinion isn't enough.
     """
-    confirmed = [
-        row for row in rows if any(row.get(key) is True for key in row if key.startswith("malicious_"))
-    ]
-    confirmed.sort(key=lambda row: str(row.get("first_seen") or ""), reverse=True)
-    links = dict.fromkeys(str(row.get("url") or "") for row in confirmed)  # drops repeats
-    return [link for link in links if link.startswith(("http://", "https://"))][:5000]
+    confirmed: dict[str, set[str]] = {}
+    for row in sorted(rows, key=lambda row: str(row.get("first_seen") or ""), reverse=True):
+        link = str(row.get("url") or "")
+        services = {name for name in FLAGGED_BY if row.get(f"malicious_{name}") is True}
+        if services and link.startswith(("http://", "https://")):
+            confirmed.setdefault(link, set()).update(services)
+    return {link: sorted(services) for link, services in list(confirmed.items())[:5000]}
 
 
 def few_per_domain(urls: list[str], limit: int) -> list[str]:

@@ -101,6 +101,7 @@ def a_sample(**changes: Any) -> dict[str, Any]:
         "registrable_domain": "example.com",
         "label": "phish",
         "source": "phishunt",
+        "flagged_by": ["openphish", "urlscan"],
         "collected_at": NOW,
         "fetch_status": "ok",
         "html_gz": gzip.compress("<title>Pay ₦5,000</title>".encode()),
@@ -227,6 +228,17 @@ async def test_a_page_we_could_not_read_is_saved_as_missing(
     missing = select(func.count()).where(SampleRow.page.is_(None), SampleRow.html_gz.is_(None))
     async with AsyncSession(engine) as db:
         assert await db.scalar(missing) == 1
+
+
+async def test_the_previous_version_can_still_save_samples(
+    postgres: PostgresStore, engine: AsyncEngine
+) -> None:
+    sample = a_sample()
+    del sample["flagged_by"]  # as it was before we recorded this
+    assert await postgres.save_sample(sample)
+    unknown = select(func.count()).where(SampleRow.flagged_by.is_(None))
+    async with AsyncSession(engine) as db:
+        assert await db.scalar(unknown) == 1
 
 
 async def test_an_unknown_label_is_refused(postgres: PostgresStore) -> None:

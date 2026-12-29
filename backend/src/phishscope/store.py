@@ -79,6 +79,9 @@ class SampleRow(Base):
     registrable_domain: Mapped[str] = mapped_column(String(253))
     label: Mapped[str] = mapped_column(String(8))
     source: Mapped[str] = mapped_column(String(32))
+    # Which services had flagged the link, never Google. NULL: not from a feed, or saved before
+    # we recorded this.
+    flagged_by: Mapped[list[str] | None] = mapped_column(ARRAY(Text))
     collected_at: Mapped[datetime] = mapped_column(Timestamp)
     fetch_status: Mapped[str] = mapped_column(String(16))
     html_gz: Mapped[bytes | None] = mapped_column(LargeBinary)

@@ -75,7 +75,7 @@ migration() { # migration <version> <id> <id before it> <Python to run>
 }
 
 echo "Building the images. The first time takes a few minutes."
-latest="$(sed -n "s/^revision: str = '\(.*\)'/\1/p" "$repo"/backend/migrations/versions/*.py | tail -1)"
+latest="$(cd "$repo/backend" && uv run --quiet alembic heads | cut -d' ' -f1)"
 version first
 migration second rehearsal_2 "$latest" 'op.execute("CREATE TABLE added_second (id int)")'
 version second
