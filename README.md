@@ -114,7 +114,7 @@ backend/
 deploy/            production setup, deployment and encrypted backups
 ```
 
-Every push and pull request is linted, type-checked and tested. If the checks pass on `main`, a new image is built and deployed automatically.
+Every push and pull request is linted, type-checked and tested. If the checks pass on `main`, a new image is built and deployed automatically. If a new version causes problems, see [going back to an older version](docs/rollback.md).
 
 ## Security
 
