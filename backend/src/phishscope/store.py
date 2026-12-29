@@ -1,6 +1,7 @@
 """Everything we keep, in Postgres. This is the only file that knows about SQL."""
 
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any, Protocol
@@ -13,7 +14,9 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    delete,
     func,
+    or_,
     select,
     text,
     update,
@@ -106,6 +109,15 @@ class CheckRecord:
     rules_version: str
 
 
+@dataclass(frozen=True, slots=True)
+class Cleared:
+    samples: int
+    judged_again: int  # samples whose score came from Google
+    checks: int
+    checks_kept: int
+    saved_lookups: int
+
+
 class Store(Protocol):
     async def ping(self) -> None: ...
     async def save_check(self, check: CheckRecord) -> None: ...
@@ -187,6 +199,63 @@ class PostgresStore:
         )
         async with self._session.begin() as db:
             return (await db.execute(save)).first() is not None
+
+    async def clear_google(
+        self,
+        before: datetime,
+        clean: Callable[[dict[str, Any]], dict[str, Any]],
+        *,
+        change: bool,
+        batch: int = 500,
+    ) -> Cleared:
+        """The one exception to never editing samples. See clear_google.py, and remove both together.
+
+        Counting does the same work and then undoes it, so the counts are what would really happen.
+        """
+        from_google = or_(
+            SampleRow.facts["blocklisted"].astext.is_not(None),
+            SampleRow.facts["google_threats"].astext != "[]",
+            SampleRow.facts["failed"].contains(["safe_browsing"]),
+            SampleRow.signals.contains(["blocklisted"]),
+        )
+        needed = select(
+            SampleRow.id,
+            SampleRow.final_url,
+            SampleRow.collected_at,
+            SampleRow.page,
+            SampleRow.facts,
+            SampleRow.signals,
+            SampleRow.score,
+            SampleRow.rules_version,
+        )
+        samples = judged_again = last = 0
+        async with self._session() as db:  # nothing is kept unless we reach commit()
+            while True:
+                query = needed.where(from_google, SampleRow.id > last).order_by(SampleRow.id).limit(batch)
+                rows = [dict(row) for row in (await db.execute(query)).mappings()]
+                if not rows:
+                    break
+                await db.execute(update(SampleRow), [{"id": row["id"], **clean(row)} for row in rows])
+                samples += len(rows)
+                judged_again += sum("blocklisted" in row["signals"] for row in rows)
+                last = rows[-1]["id"]
+            if left := await db.scalar(select(func.count()).where(from_google)):
+                raise RuntimeError(f"{left} samples still show Google's answer, so nothing was changed.")
+
+            checks = await db.scalars(
+                delete(CheckRow).where(CheckRow.created_at < before).returning(CheckRow.id)
+            )
+            lookups = await db.scalars(delete(FactsRow).returning(FactsRow.host))
+            cleared = Cleared(
+                samples=samples,
+                judged_again=judged_again,
+                checks=len(checks.all()),
+                checks_kept=await db.scalar(select(func.count()).select_from(CheckRow)) or 0,
+                saved_lookups=len(lookups.all()),
+            )
+            if change:
+                await db.commit()
+        return cleared
 
 
 @dataclass

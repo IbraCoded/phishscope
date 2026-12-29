@@ -14,12 +14,23 @@ from typing import Any
 
 import asyncpg
 import pytest
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
 
+from phishscope.clear_google import without_google
+from phishscope.detection.brands import BrandIndex
 from phishscope.lookups.facts import Facts
-from phishscope.store import CheckRecord, CheckRow, MemoryStore, PostgresStore, SampleRow, Store
+from phishscope.store import (
+    CheckRecord,
+    CheckRow,
+    Cleared,
+    FactsRow,
+    MemoryStore,
+    PostgresStore,
+    SampleRow,
+    Store,
+)
 from tests.conftest import NOW
 
 # Everything in this database gets deleted, so the address is fixed here and never read from settings.
@@ -258,6 +269,97 @@ async def test_new_urls_leaves_out_what_we_have_for_that_label(either: Store) ->
     assert await either.new_urls([c, b, a], "phish") == [c, a]
     assert await either.new_urls([c, b, a], "benign") == [c, b, a]
     assert await either.new_urls([], "phish") == []
+
+
+# Clearing Google's old answers
+
+
+GOOGLE_SAID = {
+    "listed": Facts(registered_at=NOW, blocklisted=True, google_threats=("MALWARE",)),
+    "not-listed": Facts(blocklisted=False),
+    "no-answer": Facts(failed=("rdap", "safe_browsing")),
+    "never-asked": Facts(failed=("rdap",)),
+}
+
+
+async def everything(engine: AsyncEngine) -> dict[str, Any]:
+    async with engine.connect() as db:
+        return {
+            table: (await db.execute(text(f"SELECT * FROM {table} ORDER BY 1"))).all()
+            for table in ("checks", "samples", "facts_cache")
+        }
+
+
+async def fill_with_old_answers(postgres: PostgresStore, engine: AsyncEngine) -> None:
+    for name, facts in GOOGLE_SAID.items():
+        signals, score = (["blocklisted"], 1.0) if facts.blocklisted else (["pressure"], 0.15)
+        url = f"https://{name}.example.com/"
+        assert await postgres.save_sample(
+            a_sample(url=url, final_url=url, page=None, facts=facts.to_dict(), signals=signals, score=score)
+        )
+    await postgres.cache_facts("example.com", Facts(blocklisted=True), timedelta(days=1), NOW)
+    for host, when in (("old.example.com", NOW - timedelta(seconds=1)), ("new.example.com", NOW)):
+        check = a_check(host=host)
+        await postgres.save_check(check)
+        async with engine.begin() as db:
+            await db.execute(update(CheckRow).where(CheckRow.id == check.id).values(created_at=when))
+
+
+COUNTS = Cleared(samples=3, judged_again=1, checks=1, checks_kept=1, saved_lookups=1)
+
+
+async def test_counting_changes_nothing(
+    postgres: PostgresStore, engine: AsyncEngine, brands: BrandIndex
+) -> None:
+    await fill_with_old_answers(postgres, engine)
+    before = await everything(engine)
+    counts = await postgres.clear_google(NOW, lambda s: without_google(s, brands), change=False)
+    assert counts == COUNTS
+    assert await everything(engine) == before
+
+
+@pytest.mark.parametrize("batch", [1, 500])
+async def test_clearing_removes_every_trace_of_google_and_nothing_else(
+    postgres: PostgresStore, engine: AsyncEngine, brands: BrandIndex, batch: int
+) -> None:
+    def clean(sample: dict[str, Any]) -> dict[str, Any]:
+        return without_google(sample, brands)
+
+    await fill_with_old_answers(postgres, engine)
+    async with AsyncSession(engine) as db:
+        before = {row.url: row for row in await db.scalars(select(SampleRow))}
+    assert await postgres.clear_google(NOW, clean, change=True, batch=batch) == COUNTS
+
+    async with AsyncSession(engine) as db:
+        after = {row.url: row for row in await db.scalars(select(SampleRow))}
+        assert list(await db.scalars(select(CheckRow.host))) == ["new.example.com"]
+        assert await db.scalar(select(func.count()).select_from(FactsRow)) == 0
+    assert after.keys() == before.keys()
+    for url, row in after.items():
+        facts = Facts.from_dict(row.facts)
+        assert (facts.blocklisted, facts.google_threats) == (None, ())
+        assert "safe_browsing" not in facts.failed
+        listed = "//listed" in url
+        assert (row.signals, row.score) == ((["days_old"], 0.4) if listed else (["pressure"], 0.15))
+        for column in {"id", *a_sample()} - {"facts", "signals", "score", "rules_version"}:
+            assert getattr(row, column) == getattr(before[url], column), column
+    never_asked = "https://never-asked.example.com/"
+    assert after[never_asked].facts == before[never_asked].facts
+
+    again = await postgres.clear_google(NOW, clean, change=True)
+    assert again == Cleared(samples=0, judged_again=0, checks=0, checks_kept=1, saved_lookups=0)
+
+
+async def test_nothing_changes_if_clearing_goes_wrong(postgres: PostgresStore, engine: AsyncEngine) -> None:
+    await fill_with_old_answers(postgres, engine)
+    before = await everything(engine)
+
+    def leaves_it(sample: dict[str, Any]) -> dict[str, Any]:
+        return {name: sample[name] for name in ("facts", "signals", "score", "rules_version")}
+
+    with pytest.raises(RuntimeError, match="still"):
+        await postgres.clear_google(NOW, leaves_it, change=True)
+    assert await everything(engine) == before
 
 
 # The database itself
