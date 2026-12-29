@@ -102,7 +102,8 @@ class Checker:
                 host=about.hostname,
                 level=result.level,
                 score=result.score,
-                signals=[s.code for s in result.signals],
+                # Google's terms limit keeping its answers, so record only our own findings.
+                signals=[s.code for s in result.signals if s.code != "blocklisted"],
                 rules_version=RULES_VERSION,
             )
         )

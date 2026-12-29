@@ -11,7 +11,7 @@ from phishscope.config import Settings
 from phishscope.detection.hosts import parse_target
 from phishscope.lookups import gather
 from phishscope.lookups.facts import Facts, GoogleAnswer
-from phishscope.lookups.gather import LiveFactFinder, find_everything
+from phishscope.lookups.gather import LiveFactFinder
 from phishscope.lookups.sources import RdapServers, lookup_registration, lookup_safe_browsing
 
 SERVERS = RdapServers({"com": "https://registry.example/com/v1/"})
@@ -126,12 +126,10 @@ async def test_slow_and_broken_lookups_do_not_spoil_the_rest(monkeypatch: pytest
     monkeypatch.setattr(gather, "lookup_dns", broken)
     monkeypatch.setattr(gather, "lookup_certificate", fine)
     async with httpx.AsyncClient() as http:
-        # Uses the real .env: if it has a Safe Browsing key, this calls Google and the test fails.
-        # settings = Settings(lookup_budget_s=0.1)
-        # Ignores .env and sets no key: Safe Browsing is skipped, so only the fakes above run.
+        # Ignores the real .env, so the result doesn't depend on whose computer this is.
         settings = Settings(_env_file=None, safe_browsing_api_key=None, lookup_budget_s=0.1)
         finder = LiveFactFinder(http, settings)
-        found = await find_everything(finder, parse_target("https://example.com/"))
+        found = await finder.find_site(parse_target("https://example.com/"))
     assert found.failed == ("dns", "registration")
     assert found.cert_valid is True
     assert found.resolves is None  # unknown, not False

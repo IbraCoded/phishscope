@@ -8,6 +8,7 @@ import pytest
 from phishscope.collector import Collector, confirmed_links, few_per_domain, pages_to_follow, sample_sites
 from phishscope.config import Settings
 from phishscope.detection.brands import BrandIndex
+from phishscope.lookups.facts import GoogleAnswer
 from phishscope.store import MemoryStore
 
 from .conftest import FakeInternet, facts
@@ -79,6 +80,21 @@ async def test_real_brands_are_not_accused(
     row = store.samples[("https://paypal.com/", "benign")]
     assert (row["signals"], row["score"]) == ([], 0)
     assert row["page"]["claims"] == "PayPal"  # what the page said is still recorded
+
+
+async def test_samples_hold_our_own_findings_and_nothing_from_google(
+    collector: Collector, internet: FakeInternet, store: MemoryStore
+) -> None:
+    # Google's terms limit keeping its answers, and its daily limit is for real visitors.
+    url = "https://paypal-verify.com/x"
+    internet.page(url, "<title>PayPal</title>")
+    internet.google[url] = GoogleAnswer(listed=True, threats=("SOCIAL_ENGINEERING",))
+    await collector.run_once()
+    assert internet.asked_google == []
+    row = store.samples[(url, "phish")]
+    assert row["facts"]["blocklisted"] is None and row["facts"]["google_threats"] == []
+    assert "claims_brand" in row["signals"] and "blocklisted" not in row["signals"]
+    assert 0 < row["score"] < 1
 
 
 async def test_a_quiet_feed_does_not_unbalance_the_data(

@@ -31,7 +31,7 @@ from phishscope.detection.brands import BrandIndex
 from phishscope.detection.hosts import InvalidLink, parse_target, registrable_domain, same_site
 from phishscope.detection.page import read_page
 from phishscope.logs import configure_logging
-from phishscope.lookups.gather import FactFinder, LiveFactFinder, find_everything
+from phishscope.lookups.gather import FactFinder, LiveFactFinder
 from phishscope.net.fetch import fetch_page
 from phishscope.scoring import RULES_VERSION, judge
 from phishscope.store import PostgresStore, Store
@@ -113,7 +113,8 @@ class Collector:
                 now = datetime.now(UTC)
                 fetched = await self._fetch(url, self._settings.fetch_budget_s)
                 target = parse_target(fetched.final_url)
-                facts = await find_everything(self._facts, target)
+                # Not Google: its terms limit keeping its answers, and a model shouldn't copy it.
+                facts = await self._facts.find_site(target)
         except InvalidLink:
             return Counter(skipped=1), None, url
         except Exception:  # one odd page must not lose the rest of the round

@@ -47,7 +47,7 @@ Each finding has a weight. Together they give one of four results: no warning si
 ## Engineering choices
 
 - **Opening hostile links safely.** Every address is checked before connecting, and the connection goes to the exact address that was checked. This blocks links that try to reach private networks (SSRF and DNS rebinding). Page size, time and redirects are limited, and page scripts never run.
-- **One scoring function.** The website, the bot and the collector all use it, so saved training data matches what people would have seen.
+- **One scoring function.** The website, the bot and the collector all use it, so saved training data follows the same rules. The collector leaves out Google's answers.
 - **False alarms are tested first.** A suite of ordinary honest pages must stay quiet before any change is merged. A checker that warns about everything teaches people to ignore it.
 - **Little is kept.** For each check we save the site's name, the result and any feedback, not the message or the full link. Links are sent to Google Safe Browsing. See the [privacy page](https://phishscope.ibracoded.dev/privacy).
 - **Small, locked-down containers.** They have read-only files, no special privileges, and limits on memory and processor use.

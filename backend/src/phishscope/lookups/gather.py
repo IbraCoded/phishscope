@@ -27,12 +27,6 @@ class FactFinder(Protocol):
     async def ask_google(self, target: Target) -> GoogleAnswer: ...
 
 
-async def find_everything(finder: FactFinder, target: Target) -> Facts:
-    """Fresh answers from everyone, Google included."""
-    site, google = await asyncio.gather(finder.find_site(target), finder.ask_google(target))
-    return google.add_to(site)
-
-
 class LiveFactFinder:
     def __init__(self, http: httpx.AsyncClient, settings: Settings) -> None:
         self._http = http

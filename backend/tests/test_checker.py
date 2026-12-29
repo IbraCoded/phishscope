@@ -101,6 +101,18 @@ async def test_only_the_site_name_is_stored(
     assert record.visitor is not None and "12345" not in record.visitor
 
 
+async def test_googles_answer_is_shown_but_not_stored(
+    checker: Checker, internet: FakeInternet, store: MemoryStore
+) -> None:
+    url = "https://paypal-login.com/"
+    internet.google[url] = GoogleAnswer(listed=True, threats=("SOCIAL_ENGINEERING",))
+    verdict = await checker.check(url, source="web")
+    assert verdict.credit is not None
+    (record,) = store.checks.values()
+    assert record.level == Level.DANGER
+    assert record.signals == ["lookalike_added_words"]  # our own finding is still there
+
+
 async def test_lookups_are_reused(checker: Checker, internet: FakeInternet) -> None:
     await checker.check("https://example.com/a", source="web")
     await checker.check("https://example.com/b", source="web")
